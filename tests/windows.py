@@ -1,0 +1,57 @@
+"""Exercise the real pywebview/DPAPI host with an isolated ephemeral data path."""
+
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import desktop
+
+create = desktop.webview.create_window
+passed = False
+
+
+def check(window):
+    global passed
+    try:
+        for i in range(20):
+            if window.evaluate_js("!!document.querySelector('[data-a=demo]')"):
+                break
+            time.sleep(0.15)
+        assert window.evaluate_js("!!document.querySelector('#auth')")
+        window.evaluate_js("document.querySelector('[data-a=demo]').click()")
+        for i in range(60):
+            if window.evaluate_js("document.querySelectorAll('.chat').length") == 8:
+                passed = True
+                break
+            time.sleep(0.15)
+    finally:
+        window.destroy()
+
+
+def hidden(*args, **kwargs):
+    window = create(*args, hidden=True, **kwargs)
+    window.events.loaded += check
+    return window
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ["LOCALAPPDATA"] = tmp
+    host = desktop.Windows()
+    host.save("roundtrip-данные")
+    assert host.read() == "roundtrip-данные"
+    assert b"roundtrip" not in host.path.read_bytes()
+    host.path.unlink()
+    desktop.webview.create_window = hidden
+    # Keep the host test independent of a running installation and its user data.
+    from unittest.mock import patch
+
+    create_mutex = desktop.win32event.CreateMutex
+    with patch.object(
+        desktop.win32event, "CreateMutex", lambda *args: create_mutex(None, False, None)
+    ):
+        desktop.main()
+assert passed
+print("WebView2, DPAPI, native bridge and demo OK")

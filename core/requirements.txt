@@ -1,0 +1,3 @@
+Telethon==1.46.0
+certifi==2026.11.20
+qrcode==8.2

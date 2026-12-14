@@ -1,0 +1,22 @@
+from base_plugin import BasePlugin, HookResult, HookStrategy
+from ui.settings import Input
+
+__id__ = "signature"
+__name__ = "Подпись"
+__description__ = "Добавляет вашу подпись в конце исходящего сообщения."
+__version__ = "1.0"
+__author__ = "Hexagram"
+
+class Signature(BasePlugin):
+    def on_plugin_load(self):
+        self.add_on_send_message_hook()
+
+    def create_settings(self):
+        return [Input(key="signature", text="Текст подписи", default="Отправлено из Hexagram")]
+
+    def on_send_message_hook(self, account, params):
+        signature = self.get_setting("signature", "")
+        if params.message and signature and not params.message.endswith(signature):
+            params.message = f"{params.message}\n\n{signature}"
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+        return HookResult()

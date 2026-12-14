@@ -1,0 +1,8 @@
+-r core/requirements.txt
+ntgcalls==3.0.7
+pywebview==6.2.1
+pywin32==312
+pyinstaller==6.22.3
+pytest==9.2.0
+sounddevice==0.5.6
+soundfile==0.14.0

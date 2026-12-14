@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hexagram · Аудит интерфейса 0.1.0 → 0.3.0</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--base:#1a1718;--panel:#282325;--line:#463b3f;--soft:#c9bdc1;--pink:#efbfce;--ink:#faf6f7;font:16px/1.55 "Segoe UI",Roboto,sans-serif}
+body{margin:0 auto;max-width:1280px;padding:0 clamp(16px,4vw,48px) 48px;background:var(--base);color:var(--ink)}
+header,footer,.line,nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:24px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--soft)}
+header b,.line b{font-size:18px;color:var(--ink);font-weight:600}
+a{color:var(--pink);text-underline-offset:4px}
+h1,h2,h3,p,figure,dl{margin:0}
+h1{font-size:clamp(30px,5vw,56px);font-weight:600;line-height:1.12;margin:40px 0 16px}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.24;font-weight:600;margin:48px 0 16px}
+p{max-width:82ch;color:var(--soft);margin-top:12px}
+p.lead{font-size:clamp(17px,2vw,20px);max-width:70ch}
+nav{justify-content:flex-start;gap:6px;margin:32px 0 16px}
+button{color:var(--soft);background:var(--panel);border:0;font:inherit;font-size:14px;padding:10px 16px;border-radius:20px;cursor:pointer}
+button:hover{background:#463b3f;color:white}
+button[aria-pressed=true]{background:var(--pink);color:#322228}
+:focus-visible{outline:2px solid var(--pink);outline-offset:3px}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+figcaption{display:flex;justify-content:space-between;gap:4px;align-items:baseline;color:var(--soft);font-size:14px;margin-bottom:8px}
+figcaption strong{font-size:16px;font-weight:600;color:var(--ink)}
+img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+#pair.phone{max-width:766px;margin:auto}
+#pair.single{grid-template-columns:1fr}
+#pair.phone.single{max-width:375px}
+.tools{margin:16px 0 20px;gap:8px}
+.tools span{display:flex;flex-wrap:wrap;gap:4px}
+small,.tools a{color:var(--soft);font-size:14px}
+#note{margin:8px 0 0;color:var(--ink);max-width:90ch}
+dl,table{margin-top:20px;border-top:1px solid var(--line)}
+dl{display:grid;grid-template-columns:180px 1fr}
+dt,dd,td,th{padding:14px 12px 14px 0;border-bottom:1px solid var(--line);margin:0}
+dd,td{color:var(--soft)}
+dt,th{text-align:left;font-weight:600;color:var(--ink)}
+table{border-collapse:collapse;width:100%;line-height:1.45}
+th,td{vertical-align:top}
+th:first-child{width:18%}
+td:nth-child(2){width:34%}
+thead th{color:var(--pink)}
+.totals{display:grid;grid-template-columns:repeat(3,1fr);margin:32px 0 16px;gap:16px}
+.totals div{border-top:1px solid var(--line);padding-top:16px}
+.totals b{font-size:clamp(22px,3vw,34px);font-weight:500;display:block;font-variant-numeric:tabular-nums;color:var(--pink)}
+.more{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+footer{padding-top:24px;margin-top:40px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
+[hidden]{display:none!important}
+@media(max-width:720px){
+ #pair,.more,.totals{grid-template-columns:1fr}
+ #pair.phone{max-width:375px}
+ nav{flex-wrap:nowrap;overflow-x:auto;padding:6px 0}
+ button{white-space:nowrap;padding:10px 12px}
+ dl{display:block}dt{border:none;padding-bottom:0}dd{padding-top:4px}
+ table,tbody,tr,th,td{display:block}thead{display:none}
+ td:nth-child(2),th:first-child{width:100%}
+ tbody th{color:var(--pink);border:0;padding-bottom:4px}
+ td:nth-child(2){border:0;padding-bottom:4px}td{padding-top:4px}
+ td:before{content:'До  ·  ';font-weight:600;color:white}
+ td:last-child:before{content:'После  ·  '}
+}
+.current-pair{max-width:766px;margin:24px auto}
+.latest-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px}
+#latest{scroll-margin-top:20px}
+@media(max-width:720px){.current-pair,.latest-grid{max-width:375px;margin:20px auto;grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><b>Hexagram</b><span>Аудит Unslop &nbsp; / &nbsp; 14 декабря 2026</span><a href="#latest">Новое в 0.3.0</a><a href="#changes">Девять этапов</a></header>
+<main>
+<h1>Переписка до и после</h1>
+<p class="lead">В версии 0.2.0 чаты, профиль собеседника и вкладки помещаются в одном окне. На телефоне профиль открывается по имени, а строка ввода остаётся рядом с последней репликой.</p>
+<nav id="screens" aria-label="Экран для сравнения"></nav>
+<div id="pair">
+<figure><figcaption><strong>До</strong> Hexagram 0.1.0</figcaption><a id="left" href="before/desktop-chats.png"><img alt="Открытый чат до изменений" src="before/desktop-chats.png"></a></figure>
+<figure><figcaption><strong>После</strong> Hexagram 0.2.0</figcaption><a id="right" href="after/desktop-chats.png"><img alt="Открытый чат после изменений" src="after/desktop-chats.png"></a></figure>
+</div>
+<div class="tools"><span id="mode" aria-label="Вид сравнения"><button aria-pressed="true">Рядом</button><button aria-pressed="false">Только до</button><button aria-pressed="false">Только после</button></span><small id="size"></small></div>
+<p id="note" aria-live="polite"></p>
+<p>Нажмите на снимок для просмотра оригинала. Все девять пар сняты в Chrome через Playwright с одинаковыми размерами окна и сценарием в демопрофиле. Время на сообщениях зависит от момента запуска. Это снимки общего интерфейса Windows и Android.</p>
+<div class="totals">
+<div><small>Ширина навигации</small><b>92 → 64 px</b></div>
+<div><small>Верх первой строки списка</small><b>209 → 88 px</b></div>
+<div><small>От реплики до поля ввода</small><b>210 → 20 px</b></div>
+</div>
+<p>Первые значения взяты из CSS, следующие две пары измерены по границам элементов на снимках 1180 × 770. Позиции приблизительные и зависят от высоты истории. В исходной версии нижняя строка «Избранного» обрезана, в новой все восемь диалогов видны целиком.</p>
+<h2>Что мешало переписке</h2>
+<p>На входе крупная объёмная эмблема занимала половину окна. В списке чатов заголовок, отдельная строка поиска и постоянно раскрытые фильтры сдвигали первую беседу вниз. Ярко-синий баннер и исходящие реплики конкурировали за внимание. При короткой переписке между последней репликой и вводом оставалась пустая область.</p>
+<p>Я применил полный цикл <a href="https://github.com/heydamir/unslop/tree/896748a3220f50b16070b065941d9abba9e9b4f3/skills/unslop">Unslop</a>. Это ручной аудит по инструкции. Числовой рейтинг методика не вычисляет. Изменения внесены в общий код обеих платформ.</p>
+<h2>Выбранное направление</h2>
+<dl>
+<dt>Продукт</dt><dd>Клиент Telegram для тех, кто ведёт несколько диалогов на компьютере и телефоне.</dd>
+<dt>Характер</dt><dd>Плотный, спокойный, тёплый.</dd>
+<dt>Среда</dt><dd>Вечерняя переписка на графитовом фоне. За основу взят <a href="https://github.com/mawwki/MawGram/blob/main/docs/screenshots/md3e.jpg">MD3E MawGram</a>. В настройках можно выбрать <a href="https://github.com/mawwki/MawGram/blob/main/docs/screenshots/glass-md3e.jpg">Glass + MD3E</a>.</dd>
+<dt>Акценты</dt><dd>Выбранный диалог и исходящие сообщения отмечены приглушённым розовым. Круглые аватары различаются по цвету.</dd>
+<dt>Деталь</dt><dd>Вкладки открытых чатов повторяют аватары из списка. Между беседами можно переключаться прямо под полем ввода.</dd>
+</dl>
+<h2 id="changes">Девять этапов Unslop</h2>
+<table>
+<thead><tr><th>Этап</th><th>До</th><th>После</th></tr></thead>
+<tbody>
+<tr><th>01 &nbsp; Отступы</th><td>У строк чата отступы 13 и 10 px, у сообщений три разных значения.</td><td>У списка 8 px по краям, внутри реплик 8 и 12 px. В одной серии зазор сокращён до 2 px.</td></tr>
+<tr><th>02 &nbsp; Цвет</th><td>Холодные панели, яркий синий фон исходящих, подсветка за логотипом.</td><td>По умолчанию тёплый графит #231F20, выбор #4D3940 и исходящие #513D44. Светлая тема и другие акценты доступны.</td></tr>
+<tr><th>03 &nbsp; Значки</th><td>Подписи увеличивали высоту панели. «Избранное» выглядело как личный диалог.</td><td>В навигации Lucide со штрихом 1,65 и подписями для экранного диктора. Появились закладка, телефон, перечёркнутый глаз и кнопка профиля.</td></tr>
+<tr><th>04 &nbsp; Текст</th><td>Название повторялось в шапке, большом логотипе и форме. Служебный ID стоял под именем собеседника.</td><td>На входе видны назначение клиента и способы входа. У имени указан тип чата. ID перемещён в профиль.</td></tr>
+<tr><th>05 &nbsp; Типографика</th><td>Заголовки до 58 px с насыщенностью 800 и уменьшенным расстоянием между буквами.</td><td>Manrope с насыщенностью 400–600. Время отделено от текста, у списка табличные цифры. Размер сообщений настраивается.</td></tr>
+<tr><th>06 &nbsp; Компоновка</th><td>Две основные колонки. Заголовок списка и фильтры занимали верхнюю часть экрана.</td><td>Слева поиск с раскрывающимися фильтрами, в центре чат, справа сворачиваемый профиль от 1080 px. Ниже 760 px список и беседа открываются по очереди.</td></tr>
+<tr><th>07 &nbsp; Детали</th><td>Одиночные и последовательные сообщения имели одинаковый силуэт. Повторный переход требовал поиска беседы.</td><td>У последовательных реплик меняются углы. Вкладки можно закрывать. Короткая история прижата к полю ввода, добавлен выбор эмодзи.</td></tr>
+<tr><th>08 &nbsp; Визуальный ряд</th><td>Объёмная эмблема и точечный фон не показывали работу приложения.</td><td>Слева на входе фрагмент демочата. В беседе малоконтрастный векторный узор. Использованы CSS и SVG, генерации изображений и промптов не было.</td></tr>
+<tr><th>09 &nbsp; Движение</th><td>При нажатии кнопки уменьшались. Индикатор загрузки вращался.</td><td>Кнопки меняют прозрачность без смещения. Индикатор остаётся на время ожидания. При системном уменьшении движения анимации отключены.</td></tr>
+</tbody>
+</table>
+<h2>Дополнительные состояния</h2>
+<div class="more">
+<figure><figcaption><strong>Glass + MD3E</strong> Три вкладки</figcaption><a href="after/glass.png"><img loading="lazy" src="after/glass.png" alt="Полупрозрачные панели и вкладки"></a></figure>
+<figure><figcaption><strong>Режим призрака</strong> Подтверждение</figcaption><a href="after/ghost.png"><img loading="lazy" src="after/ghost.png" alt="Окно с ограничениями режима призрака"></a></figure>
+</div>
+<h2>Границы сравнения</h2>
+<p>От MawGram перенесены принципы компоновки и палитра. В профиле показаны доступные данные и команды Hexagram. Нет счётчиков медиа всей истории, подарков и фоновой фотографии MawGram. В Glass используется собственный узор. Равенство всех функций с MawGram и AyuGram не достигнуто.</p>
+<p>Проверены 38 тестов ядра, сценарий интерфейса, WebView2 и обмен ключами NTgCalls на Windows и Android x86‑64. Реальных звонков и проверки секретной переписки с официальным клиентом не было. Режим призрака выключен по умолчанию и противоречит <a href="https://core.telegram.org/api/terms">пункту 1.4 условий Telegram API</a>.</p>
+<h2 id="latest">От списка диалогов к папкам · 0.3.0</h2>
+<p>В версии 0.2.0 поиск и фильтры находились над общим списком. В версии 0.3.0 строка папок и архив занимают ещё две строки. Теперь в чаты из папки можно перейти одним нажатием. Если места мало, строку папок можно скрыть в настройках оформления.</p>
+<div class="more current-pair"><figure><figcaption><strong>Список чатов · 0.2.0</strong></figcaption><a href="after/mobile-chats.png"><img src="after/mobile-chats.png" alt="Список чатов · 0.2.0"></a></figure><figure><figcaption><strong>Папки и архив · 0.3.0</strong></figcaption><a href="current/mobile-chats.png"><img src="current/mobile-chats.png" alt="Папки и архив · 0.3.0"></a></figure></div>
+<p>Оба списка сняты в Chrome в окне 375 × 780. В новой версии добавлен демонстрационный диалог с опросом. Значки булавки и перечёркнутого колокольчика показывают состояние чата. У беззвучных диалогов нейтральный счётчик.</p>
+<div class="more"><figure><figcaption><strong>Переписка на ПК · 0.2.0</strong></figcaption><a href="after/desktop-chats.png"><img src="after/desktop-chats.png" alt="Переписка на ПК · 0.2.0"></a></figure><figure><figcaption><strong>Переписка на ПК · 0.3.0</strong></figcaption><a href="current/desktop-chats.png"><img src="current/desktop-chats.png" alt="Переписка на ПК · 0.3.0"></a></figure></div>
+<p>На широком экране в профиль добавлены управление чатом и настройка звука. Второй снимок сделан в деморежиме после перестановки папок и закреплённых чатов.</p>
+<h2>Оформление и снимки экрана</h2>
+<p>В «Стилях и интерфейсе» образец переписки меняется при выборе темы, цвета и параметров сообщений. Снимок оформления сделан в Chrome. Два других экрана сняты на эмуляторе Android в деморежиме установленного APK.</p>
+<div class="latest-grid"><figure><figcaption><strong>Стили и интерфейс</strong></figcaption><a href="current/appearance.png"><img src="current/appearance.png" alt="Стили и интерфейс"></a></figure><figure><figcaption><strong>Чаты на Android</strong></figcaption><a href="current/android-chats.png"><img src="current/android-chats.png" alt="Чаты на Android"></a></figure><figure><figcaption><strong>Защита на Android</strong></figcaption><a href="current/android-security.png"><img src="current/android-security.png" alt="Защита на Android"></a></figure></div>
+<p>На эмуляторе снимки разрешены при первом запуске. После отключения переключателя окно получило системный флаг SECURE. При повторном включении флаг снялся. Эту проверку проводили до добавления выбора нескольких вложений. Проверки реальной переписки и звонков через Telegram не проводились.</p>
+</main>
+<footer><span>Методика <a href="https://github.com/heydamir/unslop">Unslop</a> · Damir Sokolovsky (<a href="https://x.com/heydamir">@heydamir</a>) · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span><a href="#">К началу ↑</a></footer>
+<script>
+const data=[
+['desktop-chats','Чат на ПК','Новые реплики находятся у поля ввода. В правой колонке можно выключить звук, начать звонок или создать секретный чат.'],
+['chat','Чат на телефоне','Шапка открывает профиль, а кнопка с трубкой начинает сценарий звонка. Нижняя навигация скрывается на время переписки.'],
+['mobile-chats','Список чатов','Избранное поднято к поиску. Кнопка фильтра раскрывает категории, включая секретные чаты.'],
+['desktop','Вход на ПК','На месте старого логотипа показана переписка из демопрофиля. Способы входа сохранены.'],
+['mobile','Вход на телефоне','В узком окне приоритет у формы входа. Демо доступно прямо в шапке.'],
+['plugins','Плагины','Один и тот же включённый пример с подписью показывает разницу в высоте заголовков и оформлении активных элементов.'],
+['guard','Защита','Снимки сделаны после имитации потока кодов. Сверху остаётся команда возврата звука. Добавлено управление режимом призрака.'],
+['search','Поиск','Результаты для одного имени в светлой теме. Внешние источники включаются отдельно.'],
+['landscape','Горизонтально','Настройки светлой темы в невысоком окне. Вертикальная прокрутка сохраняет доступ к остальным параметрам.']
+]
+let current=0,mode=0
+const $=s=>document.querySelector(s)
+function update(){
+ const [file,title,note]=data[current]
+ $('#note').textContent=note
+ for(const [i,dir] of ['before','after'].entries()){
+  const a=i?$('#right'):$('#left')
+  a.href=dir+'/'+file+'.png'
+  a.firstElementChild.src=a.href
+  a.firstElementChild.alt=title+(i?' после':' до')
+  a.closest('figure').hidden=mode>0&&mode!==i+1
+ }
+ $('#pair').className=(['desktop-chats','desktop','landscape'].includes(file)?'':'phone ')+(mode?'single':'')
+ for(const [id,n] of [['screens',current],['mode',mode]]){
+  Array.from(document.getElementById(id).children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===n)))
+ }
+}
+data.forEach(([,title],i)=>{
+ const b=document.createElement('button')
+ b.textContent=title
+ b.onclick=()=>{current=i;update()}
+ $('#screens').appendChild(b)
+})
+Array.from($('#mode').children).forEach((b,i)=>b.onclick=()=>{mode=i;update()})
+$('#right img').onload=ev=>$('#size').textContent=ev.target.naturalWidth+' × '+ev.target.naturalHeight+' px · PNG'
+update()
+</script>
+</body></html>
