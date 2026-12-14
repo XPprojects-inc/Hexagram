@@ -7,6 +7,7 @@ import re
 import time
 
 import qrcode
+from community import manage
 from telethon import TelegramClient, errors, events, functions, types, utils
 from telethon.sessions import StringSession
 
@@ -30,6 +31,10 @@ ERRORS = {
     "PasswordHashInvalidError": "Неверный облачный пароль.",
     "PhoneNumberBannedError": "Этот номер заблокирован в Telegram.",
     "AuthKeyUnregisteredError": "Сессия истекла. Войдите заново.",
+    "ChatAdminRequiredError":"Telegram требует права администратора.",
+    "RightForbiddenError":"Это право недоступно вашей роли.",
+    "UserAdminInvalidError":"Нельзя изменить права этого администратора.",
+    "ChatNotModifiedError":"Новых изменений нет.",
     "ChatWriteForbiddenError": "Нет права писать в этот чат.",
     "MessageNotModifiedError": "Текст сообщения не изменился.",
     "UserPrivacyRestrictedError": "Действие ограничено настройками приватности.",
@@ -516,6 +521,8 @@ class Client:
                     avatar=str(getattr(photo, "photo_id", "")),
                     status=status,
                     seen=getattr(d.dialog, "read_outbox_max_id", 0),
+                    canDelete=bool(getattr(d.entity,"creator",False) or getattr(getattr(d.entity,"admin_rights",None),"delete_messages",False)),
+                    bot=bool(getattr(d.entity,"bot",False)),
                     protected=bool(getattr(d.entity, "noforwards", False)),
                     id=d.id,
                     title="Избранное"
@@ -680,6 +687,7 @@ class Client:
                         if getattr(entity, "broadcast", False)
                         else "group",
                         handle=handle,
+                        bot=bool(getattr(entity,"bot",False)),
                         callable=isinstance(entity, types.User)
                         and not (entity.is_self or entity.deleted or entity.bot or cid == SERVICE),
                         preview="@" + handle,
@@ -939,6 +947,8 @@ class Client:
                 return
             if op in ("recordStart", "recordStop", "recordSend", "recordCancel"):
                 return await self.recording.action(op, d)
+            if op == "admin" and self.tg:
+                return await manage(self,d)
             if op in Organizer.operations:
                 return await self.organizer.change(op, d)
             if op in Library.operations:

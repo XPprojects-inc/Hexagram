@@ -1,0 +1,4 @@
+.pick {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-bottom:1px solid var(--border)}
+.pick select {max-width:58%}
+.linkBox,dialog .field textarea {display:block; width:100%; padding:12px;border-radius:12px;color:var(--ink); background:var(--panel);user-select:text}
+dialog .flat {overflow-wrap:anywhere;white-space:normal;height:auto;min-height:44px}

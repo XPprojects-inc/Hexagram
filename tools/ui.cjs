@@ -39,7 +39,7 @@ const html =
   '<title>Hexagram</title><style>' +
   fonts +
   read('ui/style.css') +
-  read('ui/extra.css') +
+  read('ui/extra.css') + read('ui/social.css') +
   '</style></head>' +
   '<body><main id="root"><div class="splash">' +
   mark +
@@ -49,7 +49,7 @@ const html =
   'const assets=' +
   JSON.stringify(bits) +
   ';\n' +
-  ['app', 'conversation', 'tools', 'features', 'organize', 'media', 'customize']
+  ['app', 'conversation', 'tools', 'features', 'organize', 'media', 'customize','admin']
     .map((x) => read('ui/' + x + '.js'))
     .join('\n') +
   '</script></body></html>'

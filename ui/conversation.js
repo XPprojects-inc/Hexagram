@@ -457,6 +457,7 @@ async function chatAction(a, id) {
     popup(
       chat.title,
       btn('mute', muted ? 'bell' : 'bell-off', muted ? 'Включить уведомления' : 'Без звука', 'flat') +
+        (me.kind==='user' && groupKind(chat)?flat('admin','users','Управление сообществом'):'')+
         organizerMenu(chat) +
         (chat.callable ? btn('secretStart', 'lock-keyhole', 'Создать секретный чат', 'flat') : '') +
         (me.prefs.history ? btn('journal', 'history', 'Правки и удаления', 'flat') : '') +
@@ -510,6 +511,7 @@ async function chatAction(a, id) {
       'Сообщение',
       `<div class="emoji">${['👍', '❤️', '🔥', '👏', ''].map((x) => btn('reaction', '', x || '×', 'flat', x)).join('')}</div>` +
         mediaActions(m) +
+        (me.kind==='user' && chat.canDelete && !m.out?flat('adminDelete','trash-2','Удалить для всех',id):'')+
         btn('reply', 'reply', 'Ответить', 'flat', id) +
         (m.restricted ? '' : btn('copy', 'copy', 'Копировать', 'flat', id)) +
         (me.kind === 'user' && !m.restricted
