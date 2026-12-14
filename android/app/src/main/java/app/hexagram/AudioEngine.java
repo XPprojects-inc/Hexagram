@@ -24,6 +24,13 @@ public final class AudioEngine {
         app = context;
         audio = app.getSystemService(AudioManager.class);
         engine.onConnectionChange((id, info) -> callback.callAttr("state", id, info.state.name()));
+        engine.onFrames((uid,mode,device,frames) -> {
+            if(mode!=StreamMode.PLAYBACK || device!=StreamDevice.CAMERA)return;
+            for(io.github.pytgcalls.models.Frame f:frames) {
+                io.github.pytgcalls.models.FrameData info=f.frame_data;
+                callback.callAttr("frame",uid,f.ssrc,info.width,info.height,info.rotation.name(),f.data);
+            }
+        });
         engine.onSignalingData((id, data) -> callback.callAttr("signal", id, data));
     }
 
@@ -39,16 +46,58 @@ public final class AudioEngine {
         return new AudioDescription(MediaSource.DEVICE,48000,1,metadata,false);
     }
 
-    public byte[] prepare(long uid, int g, byte[] p, byte[] rand, byte[] hash) {
+    private void begin() {
         if (app.checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED)
             throw new SecurityException("Microphone permission required");
         previousMode = audio.getMode();
         audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
         changed = true;
+    }
+    public void camera(long uid,boolean enabled){
+        MediaDevices devices=NTgCalls.getMediaDevices();
+        if(enabled && (devices.camera.isEmpty() || app.checkSelfPermission("android.permission.CAMERA")!=PackageManager.PERMISSION_GRANTED))
+            throw new SecurityException("Camera unavailable");
+        VideoDescription cam=enabled?new VideoDescription(MediaSource.DEVICE,640,480,24,devices.camera.get(0).metadata,false):null;
+        engine.setStreamSources(uid,StreamMode.CAPTURE,new MediaDescription(device(devices.microphone),null,cam,null));
+    }
+    private void setup(long uid,boolean video){
+        camera(uid,video);
+        MediaDevices devices=NTgCalls.getMediaDevices();
+        VideoDescription remote=video?new VideoDescription(MediaSource.EXTERNAL,320,240,12,"",false):null;
+        engine.setStreamSources(uid,StreamMode.PLAYBACK,new MediaDescription(null,device(devices.speaker),remote,null));
+    }
+    public String createGroup(long uid,boolean video){
+        begin();
+        String params=engine.createCall(uid);
+        setup(uid,video);
+        return params;
+    }
+    public void groupConnect(long uid,String params){engine.connect(uid,params,false);}
+    public void mappings(long uid,String json)throws Exception{
+        JSONArray data=new JSONArray(json);
+        List<io.github.pytgcalls.models.SsrcMapping> rows=new ArrayList<>();
+        for(int i=0;i<data.length();i++){
+            JSONArray pair=data.getJSONArray(i);
+            rows.add(new io.github.pytgcalls.models.SsrcMapping(pair.getLong(0),pair.getInt(1)));
+        }
+        engine.updateAudioSsrcMappings(uid,rows);
+    }
+    public void subscribe(long uid,long user,String endpoint,String json)throws Exception{
+        JSONArray rows=new JSONArray(json);
+        List<io.github.pytgcalls.models.SsrcGroup> groups=new ArrayList<>();
+        for(int i=0;i<rows.length();i++){
+            JSONArray row=rows.getJSONArray(i),ssrc=row.getJSONArray(1);
+            List<Integer> sources=new ArrayList<>();
+            for(int j=0;j<ssrc.length();j++)sources.add(ssrc.getInt(j));
+            groups.add(new io.github.pytgcalls.models.SsrcGroup(row.getString(0),sources));
+        }
+        engine.addIncomingVideo(uid,user,endpoint,groups);
+    }
+    public void removeVideo(long uid,String endpoint){engine.removeIncomingVideo(uid,endpoint);}
+    public byte[] prepare(long uid, int g, byte[] p, byte[] rand, byte[] hash,boolean video) {
+        begin();
         engine.createP2pCall(uid);
-        MediaDevices devices = NTgCalls.getMediaDevices();
-        engine.setStreamSources(uid, StreamMode.CAPTURE, new MediaDescription(device(devices.microphone),null,null,null));
-        engine.setStreamSources(uid, StreamMode.PLAYBACK, new MediaDescription(null,device(devices.speaker),null,null));
+        setup(uid,video);
         return engine.initExchange(uid,new DhConfig(g,p,rand),hash);
     }
 

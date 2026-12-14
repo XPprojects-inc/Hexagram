@@ -11,3 +11,8 @@ dialog .flat {overflow-wrap:anywhere;white-space:normal;height:auto;min-height:4
 #circle {display:block;width:min(320px,70vw,52vh);aspect-ratio:1;object-fit:cover;border-radius:50%;margin:18px auto}
 canvas#circle {transform:scaleX(-1)}
 #recTime {text-align:center}
+.videoGrid {display:flex;justify-content:center; background:#161415; overflow:hidden; min-height:24px}
+.videoGrid canvas {width:min(100%,360px,40vh);min-width:0;aspect-ratio:4/3;object-fit:contain;max-height:31vh}
+#voicebar .grow {min-width:0}
+#voicebar .call {flex-wrap:wrap}
+@media(max-width:460px){.chatHead{gap:0;padding-inline:2px} .chatHead .icon{width:36px;padding-inline:5px}.chatHead .who .avatar{display:none}}

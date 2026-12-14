@@ -200,3 +200,44 @@ Object.assign(features,{
  await refreshAfterMedia()
  }
 })
+function paintFrame(grid,frame) {
+ const raw=atob(frame.bytes)
+ const w=320,h=240,n=w*h
+ if(raw.length!==n*1.5)return
+ const nodes=Array.from(grid.querySelectorAll('canvas'))
+ let canvas=nodes.find(c=>c.dataset.source===frame.id)
+ if(!canvas){
+   grid.querySelector('small')?.remove()
+   if(nodes.length>=4)nodes[0].remove()
+   canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+   canvas.dataset.source=frame.id
+   grid.appendChild(canvas)
+ }
+ canvas.dataset.time=Date.now()
+ const ctx=canvas.getContext('2d',{alpha:false}),image=ctx.createImageData(w,h),rgba=image.data
+ for(let y=0,i=0;y<h;y++){
+  for(let x=0;x<w;x++,i++){
+    const pos=n+(y>>1)*(w/2)+(x>>1)
+    const l=(raw.charCodeAt(i)-16)*1.164,u=raw.charCodeAt(pos)-128,v=raw.charCodeAt(pos+n/4)-128
+    rgba[4*i]=l+1.596*v
+    rgba[4*i+1]=l-0.392*u-0.813*v
+    rgba[4*i+2]=l+2.017*u
+    rgba[4*i+3]=255
+  }
+ }
+ canvas.style.transform='rotate('+(Number(frame.rotation)||0)+'deg)'
+ ctx.putImageData(image,0,0)
+}
+let fetchingFrames=false
+setInterval(async()=>{
+ const grid=$('.videoGrid')
+ if(!grid||document.hidden||fetchingFrames||!me?.call?.id)return
+ fetchingFrames=true
+ try{
+ const frames=await call('videoFrames',{callId:me.call.id})
+ if(!grid.isConnected)return
+ for(const frame of frames)paintFrame(grid,frame)
+ for(const el of grid.querySelectorAll('canvas'))if(Date.now()-Number(el.dataset.time)>3500)el.remove()
+ }catch{grid.textContent='Не удалось показать видео.'}
+ finally{fetchingFrames=false}
+},85)

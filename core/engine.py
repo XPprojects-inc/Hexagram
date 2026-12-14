@@ -310,7 +310,7 @@ class Client:
             self.private = PrivateChats(self)
             client.add_event_handler(
                 self.voice.update,
-                events.Raw((types.UpdatePhoneCall, types.UpdatePhoneCallSignalingData)),
+                events.Raw((types.UpdatePhoneCall, types.UpdatePhoneCallSignalingData,types.UpdateGroupCall,types.UpdateGroupCallParticipants)),
             )
             client.add_event_handler(
                 self.private.update,
@@ -871,6 +871,9 @@ class Client:
         return self.snapshot()
 
     async def dispatch(self, op, d):
+        if op=="videoFrames":
+            if self.voice and d.get("_profile")==self.active:return self.voice.read_frames(d.get("callId"))
+            return []
         if op == "poll":
             if self.private:
                 self.private.expire()
@@ -940,10 +943,10 @@ class Client:
                         asyncio.create_task(self.offline(self.tg)) if self.prefs["ghost"] else None
                     )
                 return result
-            if op in ("dial", "answer", "hangup", "muteCall"):
+            if op in ("dial", "answer", "hangup", "muteCall","joinRoom","toggleCamera","raiseHand"):
                 if not self.voice:
                     raise Notice("Для звонка нужен личный аккаунт Telegram.")
-                return await self.voice.action(op, d.get("chat"), d.get("callId"))
+                return await self.voice.action(op, d.get("chat"), d.get("callId"),d.get("video"),d.get("create"))
             if op.startswith("secret") or (
                 d.get("chat") is not None and abs(int(d["chat"]) - BASE) <= 2**31
             ):

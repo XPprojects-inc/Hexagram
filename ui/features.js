@@ -105,12 +105,16 @@ function requireMic() {
     if (HexNative.microphone()) window.micResult(true)
   })
 }
-async function voiceAction(op, cid) {
+async function voiceAction(op, cid,video=false,create=false) {
   const owner = me.active,
     incoming = me.call?.id
-  if (op === 'dial' || op === 'answer') await requireMic()
+  if (op === 'dial'||op==='answer'||op==='joinRoom') {
+    await requireMic()
+    if(video || (op==='answer' && me?.call?.video))await requireCamera()
+  }
+  if(op==='toggleCamera'&&!me?.call?.camera)await requireCamera()
   if (owner !== me?.active) return
-  const state = await call(op, { chat: cid, callId: incoming })
+  const state = await call(op, { chat: cid, callId: incoming,video,create })
   if (owner !== me?.active) return
   me.call = state
   drawCall()
@@ -125,15 +129,17 @@ function drawCall() {
     return
   }
   const stage = {
-    incoming: 'Входящий звонок',
+    incoming: v.video?'Входящий видеозвонок':'Входящий звонок',
     outgoing: 'Вызов…',
     connecting: 'Соединение…',
-    active: 'Разговор',
+    active: v.group?'В чате · '+v.count:v.video?'Видеозвонок':'Разговор',
   }[v.stage]
   el.innerHTML = `<div class="call row"><div class="grow"><b class="cut">${e(v.name)}</b><span class="sub">${stage} <span id="duration"></span></span></div>
   ${v.stage === 'incoming' ? btn('answer', 'phone', 'Принять', 'icon pick') : ''}
   ${v.stage === 'active' ? btn('muteCall', v.muted ? 'mic-off' : 'mic', v.muted ? 'Включить микрофон' : 'Выключить микрофон', 'icon') : ''}
-  ${btn('hangup', 'phone-off', v.stage === 'incoming' ? 'Отклонить' : 'Завершить', 'icon end')}</div>`
+  ${v.stage==='active'&&v.video?btn('toggleCamera',v.camera?'video':'video-off',v.camera?'Отключить камеру':'Включить камеру'):''}
+  ${v.stage==='active'&&v.locked?btn('raiseHand','arrow-up','Поднять руку'):''}
+  ${btn('hangup', 'phone-off', v.stage === 'incoming' ? 'Отклонить' : 'Завершить', 'icon end')}</div>${v.video&&v.stage==='active'?'<div class="videoGrid"><small>Ожидание видео…</small></div>':''}`
 }
 setInterval(() => {
   if (!me?.call?.started || !$('#duration')) return
@@ -218,6 +224,21 @@ const features = {
       () => voiceAction('dial', c.id),
     )
   },
+  videoDial(){
+   checkUser()
+   const c=chat
+   confirmAction('Видеозвонок?',c.title+' · Камера и микрофон будут включены.','Позвонить',()=>voiceAction('dial',c.id,true))
+  },
+  room(){
+    checkUser()
+    popup(chat.title,flat('roomAction','phone','Подключиться со звуком','join')+flat('roomAction','video','Подключиться с камерой','joinVideo')+flat('roomAction','plus','Начать голосовой чат','create')+flat('roomAction','video','Начать видеочат','createVideo'))
+  },
+  roomAction(id){
+    const c=chat,create=id.startsWith('create'),video=id.endsWith('Video')
+    confirmAction(create?'Начать групповой звонок?':'Подключиться к звонку?',c.title+' · Микрофон выключен.'+(video?' Камера будет включена.':''),create?'Начать':'Подключиться',()=>voiceAction('joinRoom',c.id,video,create))
+  },
+  toggleCamera:()=>voiceAction('toggleCamera'),
+  raiseHand:()=>voiceAction('raiseHand'),
   answer: () => voiceAction('answer'),
   muteCall: () => voiceAction('muteCall'),
   hangup: () => voiceAction('hangup'),

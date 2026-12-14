@@ -120,6 +120,8 @@ function renderChat() {
     waiting = secret && c.phase !== 'active'
   const head = `<div class="chatHead">${btn('back', 'arrow-left', 'К списку', 'icon mobile')}
  <button class="who grow" data-a="profile"><span class="mobile">${chatAvatar(c)}</span><span class="grow"><strong class="cut">${e(c.title)}</strong><span class="sub cut">${e(chatSubtitle(c))}</span></span></button>
+ ${me.kind==='user' && me.prefs.showCall && !secret && groupKind(c)?btn('room','radio','Групповой звонок'):''}
+ ${me.kind==='user' && me.prefs.showCall && c.callable?btn('videoDial','video','Видеозвонок'):''}
  ${waiting ? '' : btn('find', 'search', 'Найти в чате')}${c.callable && me.prefs.showCall ? btn('dial', 'phone', 'Позвонить') : ''}
  ${btn('profile', 'panel-right', 'Профиль', 'icon wide')}${secret && !waiting ? btn('secretKey', 'key-round', 'Сверить ключ') : ''}
  ${btn('details', 'ellipsis-vertical', 'Действия чата')}</div>`
@@ -463,6 +465,8 @@ async function chatAction(a, id) {
       btn('mute', muted ? 'bell' : 'bell-off', muted ? 'Включить уведомления' : 'Без звука', 'flat') +
         (me.kind==='user' && groupKind(chat)?flat('admin','users','Управление сообществом'):'')+
         (me.kind==='user'?flat('peerStories','circle-play','Истории профиля')+(chat.bot?flat('miniForm','blocks','Мини-приложение',chat.handle?'@'+chat.handle:''):''):'')+
+        (me.kind==='user' && groupKind(chat)?flat('room','radio','Групповой звонок'):'')+
+        (chat.callable?flat('videoDial','video','Видеозвонок'):'')+
         organizerMenu(chat) +
         (chat.callable ? btn('secretStart', 'lock-keyhole', 'Создать секретный чат', 'flat') : '') +
         (me.prefs.history ? btn('journal', 'history', 'Правки и удаления', 'flat') : '') +
