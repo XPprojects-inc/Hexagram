@@ -110,6 +110,13 @@ public final class MainActivity extends Activity {
                 throw ex;
             }
         }
+        public void openMini(String url, String domain){
+            MainActivity a = foreground.get();
+            if (a==null || !visible) throw new IllegalStateException();
+            a.runOnUiThread(() -> a.startActivity(new Intent(a,MiniActivity.class).putExtra("page",url)));
+        }
+        public boolean miniVisible(){ return MiniActivity.open(); }
+        public void closeMini(){ MiniActivity.closeCurrent(); }
         public void link(String url) {
             app.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         }
@@ -153,6 +160,11 @@ public final class MainActivity extends Activity {
             getSharedPreferences("privacy",MODE_PRIVATE).edit().putBoolean("screenshots",allowed).apply();
             runOnUiThread(() -> applyCapturePolicy(allowed));
         }
+        @JavascriptInterface public boolean camera() {
+            if (checkSelfPermission("android.permission.CAMERA")==PackageManager.PERMISSION_GRANTED) return true;
+            runOnUiThread(() -> requestPermissions(new String[]{"android.permission.CAMERA"},5));
+            return false;
+        }
         @JavascriptInterface public boolean microphone() {
             if (checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) return true;
             runOnUiThread(() -> requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},3));
@@ -166,6 +178,8 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result) {
         super.onRequestPermissionsResult(code,permissions,result);
+        if (code==5 && view!=null)
+            view.evaluateJavascript("window.camResult?.("+(result.length>0&&result[0]==PackageManager.PERMISSION_GRANTED)+")",null);
         if (code==3 && view!=null)
             view.evaluateJavascript("window.micResult?.("+(result.length>0&&result[0]==PackageManager.PERMISSION_GRANTED)+")",null);
     }
@@ -201,6 +215,15 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){ return true; }
         });
         view.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest p) {
+                if (!"https://hexagram.invalid".equals(p.getOrigin().toString().replaceAll("/$",""))) {p.deny();return;}
+                for(String kind:p.getResources()) {
+                    String perm=kind.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)?"android.permission.CAMERA":
+                        kind.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)?"android.permission.RECORD_AUDIO":null;
+                    if(perm==null || checkSelfPermission(perm)!=PackageManager.PERMISSION_GRANTED){p.deny();return;}
+                }
+                p.grant(p.getResources());
+            }
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (picker!=null) picker.onReceiveValue(null);
                 picker=cb;

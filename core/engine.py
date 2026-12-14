@@ -8,6 +8,7 @@ import time
 
 import qrcode
 from community import manage
+from social import Social
 from telethon import TelegramClient, errors, events, functions, types, utils
 from telethon.sessions import StringSession
 
@@ -31,6 +32,9 @@ ERRORS = {
     "PasswordHashInvalidError": "Неверный облачный пароль.",
     "PhoneNumberBannedError": "Этот номер заблокирован в Telegram.",
     "AuthKeyUnregisteredError": "Сессия истекла. Войдите заново.",
+    "BotAppInvalidError":"Не удалось найти приложение бота. Проверьте ссылку.",
+    "BotAppNotModifiedError":"Нужно заново открыть приложение.",
+    "StoriesTooMuchError":"Достигнут лимит активных историй.",
     "ChatAdminRequiredError":"Telegram требует права администратора.",
     "RightForbiddenError":"Это право недоступно вашей роли.",
     "UserAdminInvalidError":"Нельзя изменить права этого администратора.",
@@ -74,7 +78,7 @@ class Client:
         self.loaded = False
         self.recording = Recording(self)
         self.voice = self.private = self.presence = None
-        self.library = self.organizer = None
+        self.social = self.library = self.organizer = None
 
     def save(self):
         if self.active != "demo":
@@ -118,6 +122,8 @@ class Client:
         self.recording.cancel()
         if self.presence:
             self.presence.cancel()
+        if self.social:
+            self.social.close()
         if self.voice:
             await self.voice.action("hangup")
             self.voice.media = None
@@ -130,7 +136,7 @@ class Client:
         self.status = ""
         self.chats, self.rows, self.plugins = {}, {}, {}
         self.account = self.prefs = self.journal = self.guard = None
-        self.library = self.organizer = None
+        self.social = self.library = self.organizer = None
         self.dialog_limit = 80
         self.devices.clear()
         self.changed += 1
@@ -300,6 +306,7 @@ class Client:
                 ),
             )
             self.voice = Voice(self)
+            self.social = Social(self)
             self.private = PrivateChats(self)
             client.add_event_handler(
                 self.voice.update,
@@ -947,6 +954,9 @@ class Client:
                 return
             if op in ("recordStart", "recordStop", "recordSend", "recordCancel"):
                 return await self.recording.action(op, d)
+            if op in Social.operations:
+                if not self.social: raise Notice("Для этого нужен личный аккаунт Telegram.")
+                return await self.social.action(op,d)
             if op == "admin" and self.tg:
                 return await manage(self,d)
             if op in Organizer.operations:

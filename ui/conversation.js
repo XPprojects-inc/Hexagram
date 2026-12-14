@@ -11,7 +11,7 @@ function day(t) {
 }
 function chatLayout() {
   $('#main').innerHTML = `<div class="columns ${chat ? 'opened' : ''}">
- <aside><div class="search">${ico('search', 18)}<input placeholder="Поиск" aria-label="Найти чат" id="filter">${btn('filters', 'list-filter', 'Фильтры', 'icon' + (dialogKind ? ' enabled' : ''))}${btn('new', 'square-pen', 'Новый диалог')}</div>
+ <aside><div class="search">${ico('search', 18)}<input placeholder="Поиск" aria-label="Найти чат" id="filter">${me.kind==='user'?btn('socialHub','circle-play','Истории и мини-приложения'):''}${btn('filters', 'list-filter', 'Фильтры', 'icon' + (dialogKind ? ' enabled' : ''))}${btn('new', 'square-pen', 'Новый диалог')}</div>
  <div id="folders"></div><div class="kinds" ${dialogKind ? '' : 'hidden'}>${[
    ['', 'Все'],
    ['unread', 'Новые'],
@@ -428,6 +428,10 @@ async function chatAction(a, id) {
   if (a === 'older') await loadMessages(true)
   if (a === 'attach') {
     if (mode.edit) throw Error('Завершите редактирование.')
+    popup('Вложение',flat('uploadPick','paperclip','Фото, видео или файл')+flat('circle','video','Записать видеокружок'))
+  }
+  if (a==='uploadPick') {
+    modal.close()
     $('#upload').click()
   }
   if (a === 'find') {
@@ -458,6 +462,7 @@ async function chatAction(a, id) {
       chat.title,
       btn('mute', muted ? 'bell' : 'bell-off', muted ? 'Включить уведомления' : 'Без звука', 'flat') +
         (me.kind==='user' && groupKind(chat)?flat('admin','users','Управление сообществом'):'')+
+        (me.kind==='user'?flat('peerStories','circle-play','Истории профиля')+(chat.bot?flat('miniForm','blocks','Мини-приложение',chat.handle?'@'+chat.handle:''):''):'')+
         organizerMenu(chat) +
         (chat.callable ? btn('secretStart', 'lock-keyhole', 'Создать секретный чат', 'flat') : '') +
         (me.prefs.history ? btn('journal', 'history', 'Правки и удаления', 'flat') : '') +

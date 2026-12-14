@@ -222,6 +222,9 @@ class Library:
         kind = d.get("type", "message")
         mime = ""
         name = "media"
+        if kind == "story":
+            if save or not self.c.social:raise Notice("Историю нельзя сохранить.")
+            return await self.c.social.asset(cid,mid)
         if kind == "avatar":
             if not self.tg:
                 return self.demo_avatar, "image/jpeg", "avatar.jpg"

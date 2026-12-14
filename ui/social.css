@@ -2,3 +2,12 @@
 .pick select {max-width:58%}
 .linkBox,dialog .field textarea {display:block; width:100%; padding:12px;border-radius:12px;color:var(--ink); background:var(--panel);user-select:text}
 dialog .flat {overflow-wrap:anywhere;white-space:normal;height:auto;min-height:44px}
+.storyStage img,.storyStage video {display:block;max-height:56vh;max-width:100%;margin:auto;border-radius:18px}
+.storyTabs {display:flex;gap:4px;overflow-x:auto;margin:8px 0}
+.storyRing {display:flex;padding:3px;border:2px solid var(--border);border-radius:50%}
+.storyRing.newStory {border-color:var(--accent)}
+.storyRow .avatar {width:40px;height:40px}
+.storyRow .sub {display:block}
+#circle {display:block;width:min(320px,70vw,52vh);aspect-ratio:1;object-fit:cover;border-radius:50%;margin:18px auto}
+canvas#circle {transform:scaleX(-1)}
+#recTime {text-align:center}

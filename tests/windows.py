@@ -21,6 +21,7 @@ def check(window):
                 break
             time.sleep(0.15)
         assert window.evaluate_js("!!document.querySelector('#auth')")
+        assert window.evaluate_js("window.isSecureContext && !!navigator.mediaDevices && !!window.MediaRecorder")
         window.evaluate_js("document.querySelector('[data-a=demo]').click()")
         for i in range(60):
             if window.evaluate_js("document.querySelectorAll('.chat').length") == 8:

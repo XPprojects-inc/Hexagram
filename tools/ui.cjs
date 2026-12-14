@@ -2,7 +2,7 @@ const fs = require('node:fs'),
   { Resvg } = require('@resvg/resvg-js')
 const read = (path) => fs.readFileSync(path, 'utf8')
 const names =
-  'phone qr-code bot key-round arrow-right eye eye-off sun moon lock-keyhole arrow-up-right arrow-left circle-help messages-square search blocks settings shield-check user-round plus circle-plus x check send-horizontal paperclip ellipsis-vertical pen-line copy trash-2 reply bell bell-off log-out rotate-ccw history at-sign earth circle-alert file-code-2 download square-pen users megaphone chevron-right chevron-down image clock clock-3 badge-check palette list-filter archive grip-vertical menu arrow-down check-check calendar-clock bookmark file-text info monitor-smartphone laptop smartphone sparkle user-round-plus external-link link-2 shield-alert circle-check user-round-search text-cursor-input circle-off timer keyboard play plug zap hash circle-x smile refresh-cw triangle-alert puzzle phone-off mic mic-off panel-right pin message-circle lock-keyhole-open volume-2 archive-restore pin-off arrow-up folder-plus folder-open folders move-left move-right sticker chevron-left film video headphones music map-pin contact list-checks chart-no-axes-column wallpaper swatch-book sliders-horizontal camera circle-play dice-5 type badge-info file-down check-square'.split(
+  'phone qr-code bot key-round arrow-right eye eye-off sun moon lock-keyhole arrow-up-right arrow-left circle-help messages-square search blocks settings shield-check user-round plus circle-plus x check send-horizontal paperclip ellipsis-vertical pen-line copy trash-2 reply bell bell-off log-out rotate-ccw history at-sign earth circle-alert file-code-2 download square-pen users megaphone chevron-right chevron-down image clock clock-3 badge-check palette list-filter archive grip-vertical menu arrow-down check-check calendar-clock bookmark file-text info monitor-smartphone laptop smartphone sparkle user-round-plus external-link link-2 shield-alert circle-check user-round-search text-cursor-input circle-off timer keyboard play plug zap hash circle-x smile refresh-cw triangle-alert puzzle phone-off mic mic-off panel-right pin message-circle lock-keyhole-open volume-2 archive-restore pin-off arrow-up folder-plus folder-open folders move-left move-right sticker chevron-left film video headphones music map-pin contact list-checks chart-no-axes-column wallpaper swatch-book sliders-horizontal camera circle-play dice-5 type badge-info file-down check-square heart video-off radio'.split(
     ' ',
   )
 const icons = {}
@@ -49,7 +49,7 @@ const html =
   'const assets=' +
   JSON.stringify(bits) +
   ';\n' +
-  ['app', 'conversation', 'tools', 'features', 'organize', 'media', 'customize','admin']
+  ['app', 'conversation', 'tools', 'features', 'organize', 'media', 'customize','admin','social']
     .map((x) => read('ui/' + x + '.js'))
     .join('\n') +
   '</script></body></html>'
