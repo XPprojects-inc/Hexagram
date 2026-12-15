@@ -105,6 +105,47 @@ async function test() {
     await click('appearance')
     await click('style', 'glass')
     await page.waitForSelector('#glassSliders input')
+    const css = (selector, key) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el, key) => getComputedStyle(el)[key], key)
+    assert.match(await css('.app', 'backgroundImage'), /data:image\/webp/)
+    assert.match(await css('nav', 'backdropFilter'), /^blur\(30px\)/)
+    const bubble = await css('.sample .out .bubble', 'backgroundColor')
+    await page.locator('[data-pref=bubbleOpacity]').fill('88')
+    await page.waitForFunction(() => me.prefs.bubbleOpacity === 88)
+    assert.notEqual(await css('.sample .out .bubble', 'backgroundColor'), bubble)
+    await page.locator('[data-pref=unified]').uncheck()
+    await page.waitForSelector('body.glass:not(.unified)')
+    assert.equal(await css('.app', 'backgroundImage'), 'none')
+    assert.match(await css('.sample', 'backgroundImage'), /data:image\/webp/)
+    await page.locator('[data-pref=unified]').check()
+    await page.waitForSelector('body.unified')
+    await page.locator('[data-pref=showWallpaper]').uncheck()
+    await page.waitForSelector('body.no-showWallpaper')
+    assert.equal(await css('.app', 'backgroundImage'), 'none')
+    await page.locator('[data-pref=showWallpaper]').check()
+    await page.waitForSelector('body:not(.no-showWallpaper)')
+    await page.locator('#wallInput').setInputFiles('ui/rain.webp')
+    await page.waitForSelector('body.customWall')
+    assert.match(await css('.app', 'backgroundImage'), /data:image\/jpeg/)
+    await page.locator('[data-pref=contrast]').check()
+    await page.waitForSelector('body.contrast')
+    assert.equal(await css('nav', 'backgroundColor'), 'rgb(24, 22, 28)')
+    await page.locator('[data-pref=contrast]').uncheck()
+    await page.waitForSelector('body:not(.contrast)')
+    await click('clearWall')
+    await page.waitForSelector('body:not(.customWall)')
+    await page.locator('[data-pref=avatarShape]').selectOption('4')
+    await page.waitForSelector('#avatarMask polygon', { state: 'attached' })
+    await page.locator('[data-pref=avatarRotate]').check()
+    await page.waitForSelector('#avatarMask animateTransform', { state: 'attached' })
+    await page.locator('[data-pref=motion]').uncheck()
+    await page.waitForSelector('#avatarMask animateTransform', { state: 'detached' })
+    await page.locator('[data-pref=motion]').check()
+    await page.waitForSelector('body:not(.no-motion)')
+    await page.locator('#styleModes').scrollIntoViewIfNeeded()
     await page.waitForFunction(() => !document.querySelector('#toast.visible'))
     await shot('appearance')
     await page.locator('[data-pref=roundness]').fill('24')
@@ -198,6 +239,14 @@ async function test() {
     await page.locator('[data-pref=glass]').check()
     await page.waitForSelector('body.glass')
     await click('page', 'chats')
+    await page.waitForSelector('#conversation .message .bubble')
+    assert.equal(await css('#conversation', 'backgroundImage'), 'none')
+    assert.match(await css('.app', 'backgroundImage'), /data:image\/webp/)
+    assert.notEqual(
+      await css('#stream .out .bubble', 'backgroundColor'),
+      await css('#stream .message:not(.out) .bubble', 'backgroundColor'),
+    )
+    assert.match(await css('aside', 'backdropFilter'), /^blur\(30px\)/)
     await page.mouse.move(2, 2)
     await shot('glass')
     await click('unpinTab', '2')
@@ -342,13 +391,11 @@ async function test() {
     await click('close')
     await click('attach')
     await click('circle')
-    await page
-      .locator('#clipFile')
-      .setInputFiles({
-        name: 'fixture.mp4',
-        mimeType: 'video/mp4',
-        buffer: Buffer.from(template.source, 'base64'),
-      })
+    await page.locator('#clipFile').setInputFiles({
+      name: 'fixture.mp4',
+      mimeType: 'video/mp4',
+      buffer: Buffer.from(template.source, 'base64'),
+    })
     await click('startCircle', 'clip')
     await page.waitForSelector('video#circle')
     await page.waitForFunction(() => circle?.blob?.size > 1024)

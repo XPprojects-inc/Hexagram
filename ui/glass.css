@@ -1,0 +1,169 @@
+/* A single photo behind the whole shell. Only the panes sample a blurred backdrop. */
+body.glass {
+  --baseGlass: #18161c;
+  --wash: #bdb3c21c;
+  --photo: linear-gradient(var(--wash), var(--wash)), var(--paper, var(--rain)) center/cover;
+  --pane: color-mix(in srgb, var(--baseGlass) var(--alpha), transparent);
+  --card: #2c292cf2;
+  --control: #221f23e8;
+  --highlight: #ffffff25;
+  --rim: #ffffff16;
+  --edge: 0 0 transparent;
+  --sub: #d2cbd1;
+  --muted: #c6bfc9;
+  --incoming: color-mix(in srgb, #222028 75%, var(--baseGlass));
+  --sent: color-mix(in srgb, var(--accent) 22%, white);
+  --sentAlpha: clamp(16%, calc(var(--bubbleAlpha) * 0.42), 72%);
+  --receivedAlpha: min(97%, calc(var(--bubbleAlpha) + 19%));
+  --ink: 0 1px 3px #000b, 0 0 1px #0008;
+  --veil: #ffffff13;
+}
+body.glass.light {
+  --baseGlass: #faf8fc;
+  --wash: #f5f3f988;
+  --card: #faf8fbeb;
+  --control: #fffefef0;
+  --highlight: #28193521;
+  --rim: #ffffff88;
+  --sub: #433e49;
+  --muted: #544e58;
+  --incoming: white;
+  --sent: color-mix(in srgb, var(--accent) 35%, white);
+  --sentAlpha: clamp(16%, calc(var(--bubbleAlpha) * 0.72), 72%);
+  --receivedAlpha: var(--bubbleAlpha);
+  --ink: 0 1px 2px #fffa;
+  --veil: #ffffff5c;
+}
+body.glass.customWall:not(.light) {
+  --wash: #10101666;
+}
+body.glass.glassBorder {
+  --edge: inset 0 0 0 1px color-mix(in srgb, var(--text) 24%, transparent);
+}
+body.glass.contrast {
+  --pane: var(--baseGlass);
+  --sub: var(--text);
+  --muted: var(--text);
+  --veil: var(--control);
+  --incoming: var(--msg);
+  --sent: var(--out);
+  --sentAlpha: 100%;
+  --receivedAlpha: 100%;
+}
+body.glass.no-showWallpaper {
+  --photo: var(--bg);
+}
+body.glass .app {
+  background: var(--baseGlass);
+}
+body.glass #main,
+body.glass #conversation {
+  background: transparent;
+}
+body.glass.unified .app,
+body.glass:not(.unified) #conversation,
+body.glass .sample {
+  background: var(--photo);
+}
+body.glass.unified:not(.no-showWallpaper) #conversation {
+  backdrop-filter: blur(min(1.3px, calc(var(--blur) * 0.04)));
+}
+body.glass .wallpaper:before {
+  display: none;
+}
+body.glass :is(nav, aside, #profile, #openTabs, .demo, .scroll, .glassPreview) {
+  background: var(--pane);
+  backdrop-filter: blur(var(--blur));
+  box-shadow: var(--edge);
+}
+body.glass.unified:not(.light, .contrast) :is(nav, aside, #profile, #openTabs) {
+  backdrop-filter: blur(var(--blur)) saturate(1.25) brightness(1.18);
+}
+body.glass .avatar {
+  border-radius: 0;
+  clip-path: url(#avatarMask);
+}
+body.glass :is(.group, .info, .chat, .shortcut, .sample, .chatHead) {
+  border-radius: var(--glassRadius);
+}
+body.glass :is(.group, .info > *) {
+  background: var(--card);
+}
+body.glass :is(.search, .composerBox, .shortcut, .date, .group, .info, .sample) {
+  box-shadow: var(--edge);
+}
+body.glass :is(.search, .composerBox, .shortcut, .date) {
+  background: var(--control);
+}
+body.glass :is(.chat.current, .openTab.here, nav .tab.selected, #folders .selected) {
+  background: var(--highlight);
+  color: var(--text);
+}
+body.glass :is(.chat.current, .chatHead, .message .bubble) {
+  box-shadow:
+    inset 0 1px var(--rim),
+    var(--edge);
+}
+body.glass .chatHead {
+  background: var(--veil);
+  backdrop-filter: blur(calc(var(--blur) * 0.2));
+  text-shadow: var(--ink);
+}
+body.glass .chatHead .icon {
+  color: var(--text);
+}
+body.glass .message .bubble {
+  background: color-mix(in srgb, var(--incoming) var(--receivedAlpha), transparent);
+  text-shadow: var(--ink);
+}
+body.glass .message.out .bubble {
+  background: color-mix(in srgb, var(--sent) var(--sentAlpha), transparent);
+}
+body.glass.gradient .message.out .bubble {
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--sent) var(--sentAlpha), transparent),
+    color-mix(in srgb, var(--accent) var(--sentAlpha), transparent)
+  );
+}
+body.glass .message .bubble:has(.sticker .thumb.ready) {
+  box-shadow: none;
+}
+body.glass .bubble time {
+  color: var(--sub);
+}
+body.glass .out .bubble time {
+  opacity: 1;
+  color: inherit;
+}
+body.glass .app .welcome {
+  background: var(--pane);
+  backdrop-filter: blur(var(--blur));
+  border-radius: var(--glassRadius);
+}
+.glassPreview {
+  display: none;
+}
+body.glass .glassPreview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: var(--glassRadius);
+}
+.glassPreview .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.glassPreview b {
+  flex: 1;
+}
+body.glass:not(.unified) .glassPreview {
+  background: var(--baseGlass);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  body.glass {
+    --pane: var(--card);
+  }
+}

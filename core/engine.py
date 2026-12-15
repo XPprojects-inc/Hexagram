@@ -157,7 +157,7 @@ class Client:
             data["apiHash"],
             device_model="Hexagram",
             system_version=str(self.host.platform()),
-            app_version="0.4.0",
+            app_version="0.5.0",
             lang_code="ru",
             system_lang_code="ru",
             flood_sleep_threshold=0,
@@ -272,7 +272,16 @@ class Client:
             previous = data.setdefault("prefs", {})
             if previous.get("accent") == "blue":
                 previous.update(accent="rose", glass=False)
-        self.prefs = data["prefs"] = {**DEFAULT, "muted": [], **data.get("prefs", {})}
+        previous = data.get("prefs", {})
+        if "bubbleOpacity" not in previous:
+            # Apply the new preset only to untouched 0.4 values.
+            if previous.get("blur") == 20:
+                previous.pop("blur")
+            if previous.get("transparency") == 76:
+                previous.pop("transparency")
+            elif "transparency" in previous:
+                previous["transparency"] = min(85, previous["transparency"])
+        self.prefs = data["prefs"] = {**DEFAULT, "muted": [], **previous}
         if self.prefs["glass"]:
             self.prefs["mode"] = "glass"
         self.guard = CodeGuard(data.get("until", 0))
@@ -875,8 +884,11 @@ class Client:
                 roundness=range(0, 29),
                 avatarSize=range(32, 65),
                 density=range(2, 17),
-                blur=range(0, 41),
-                transparency=range(40, 101),
+                blur=range(0, 49),
+                transparency=range(15, 86),
+                bubbleOpacity=range(20, 96),
+                glassRadius=range(8, 29),
+                avatarShape=range(9),
                 listWidth=range(20, 39),
                 bubbleWidth=range(56, 97),
                 font=["Manrope", "Roboto", "Segoe UI", "Arial", "Georgia", "monospace"],

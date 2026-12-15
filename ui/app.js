@@ -147,7 +147,7 @@ function loginPage(kind = 'phone') {
  </form>
  <div class="footnote">${ico('lock-keyhole', 15)} Сессии шифруются на этом устройстве</div>
  </div></div>
- <footer><span>Hexagram <b>0.4.0</b></span><span>Telegram API</span></footer>
+ <footer><span>Hexagram <b>0.5.0</b></span><span>Telegram API</span></footer>
  </section>`
 }
 async function authResult(data) {

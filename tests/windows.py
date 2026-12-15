@@ -48,6 +48,15 @@ def check(window):
         window.evaluate_js("document.querySelector('[data-a=demo]').click()")
         for i in range(60):
             if window.evaluate_js("document.querySelectorAll('.chat').length") == 8:
+                break
+            time.sleep(0.15)
+        window.evaluate_js("document.querySelector('[data-a=page][data-id=settings]').click()")
+        window.evaluate_js("document.querySelector('[data-pref=glass]').click()")
+        for i in range(60):
+            if window.evaluate_js(
+                "document.body.matches('.glass.unified') && "
+                "getComputedStyle(document.querySelector('.app')).backgroundImage.includes('image/webp')"
+            ):
                 passed = True
                 break
             time.sleep(0.15)

@@ -45,31 +45,7 @@ body[data-mode='md3'] .chatHead {
 body[data-mode='md3'] .chat {
   padding-inline: 12px;
 }
-body.glass
-  .app
-  :is(
-    .bubble,
-    .chatHead,
-    .composerBox,
-    .search,
-    .info > *,
-    .shortcut,
-    aside,
-    nav,
-    #openTabs,
-    #profile,
-    .scroll,
-    .demo
-  ) {
-  backdrop-filter: blur(var(--blur));
-  background-color: color-mix(in srgb, var(--msg) var(--alpha), transparent);
-}
-body.glass .app :is(.out .bubble, .chat.current) {
-  background-color: color-mix(in srgb, var(--out) var(--alpha), transparent);
-}
-body.customWall:not(.glass) .wallpaper:before,
-body.customWall.glass .app:before,
-body.customWall.glass .sample:before {
+body.customWall:not(.glass) .wallpaper:before {
   display: block;
   background:
     linear-gradient(#0003, #0003),
@@ -570,11 +546,14 @@ dialog p + .primary {
   border-bottom-left-radius: 1px;
 }
 .styleCard.glass {
-  background: linear-gradient(110deg, var(--tint), var(--bg));
+  background: var(--rain) center/cover;
   border: 1px solid var(--border);
 }
 .styleCard.glass i {
-  opacity: 0.72;
+  background: #18161cbd;
+}
+.styleCard.glass i:nth-child(2) {
+  background: #fffd;
 }
 @media (max-width: 759px) {
   #styleModes {

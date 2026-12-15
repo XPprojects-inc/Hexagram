@@ -298,7 +298,26 @@ def test_look_settings():
         await c.dispatch("settings", dict(key="mode", value="glass"))
         assert c.prefs["glass"] and c.prefs["customColor"] == "#adbadb"
         for key, value in [
+            ("blur", 48),
+            ("transparency", 15),
+            ("bubbleOpacity", 95),
+            ("glassRadius", 28),
+            ("avatarShape", 8),
+            ("avatarRotate", True),
+            ("glassBorder", True),
+            ("unified", False),
+        ]:
+            await c.dispatch("settings", dict(key=key, value=value))
+            assert c.prefs[key] == value
+        for key, value in [
             ("mode", "bad"),
+            ("blur", 49),
+            ("transparency", 14),
+            ("bubbleOpacity", 96),
+            ("glassRadius", 7),
+            ("avatarShape", 9),
+            ("avatarRotate", 1),
+            ("unified", "yes"),
             ("listWidth", 999),
             ("customColor", "red"),
             ("font", "bad"),
@@ -307,6 +326,26 @@ def test_look_settings():
                 await c.dispatch("settings", dict(key=key, value=value))
         await c.dispatch("settings", dict(key="resetLook"))
         assert c.prefs["mode"] == "md3e" and not c.prefs["glass"] and not c.prefs["customColor"]
+        assert c.prefs["bubbleOpacity"] == 54 and c.prefs["unified"]
+        assert c.prefs["avatarShape"] == 0 and not c.prefs["avatarRotate"]
+        await c.close()
+
+    asyncio.run(scenario())
+
+
+def test_glass_migration():
+    async def scenario():
+        c, tg = await make()
+        for old, expected in [
+            (dict(blur=20, transparency=76), (30, 42)),
+            (dict(blur=0, transparency=100), (0, 85)),
+            (dict(blur=14, transparency=69), (14, 69)),
+            (dict(blur=20, transparency=76, bubbleOpacity=42), (20, 76)),
+        ]:
+            data = dict(kind="user", name="Имя", prefs=dict(old, ghost=False, glass=True))
+            await c.activate("tester", data, tg)
+            assert (c.prefs["blur"], c.prefs["transparency"]) == expected
+            assert c.prefs["mode"] == "glass"
         await c.close()
 
     asyncio.run(scenario())

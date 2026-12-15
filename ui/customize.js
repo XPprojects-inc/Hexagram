@@ -4,6 +4,48 @@ const styles = [
   ['md3e', 'MD3E'],
   ['glass', 'Glass + MD3E'],
 ]
+const avatarShapes = [
+  'Круг',
+  'Скруглённый квадрат',
+  'Квадрат',
+  'Печенье',
+  'Клевер',
+  'Звезда',
+  'Солнце',
+  'Пятиугольник',
+  'Шестиугольник',
+]
+// Use one normalized mask for every size. Only the outline spins, never the photo.
+function avatarMask(shape, spin) {
+  const key = shape + '-' + spin
+  const mask = $('#avatarMask')
+  if (mask.dataset.shape === key) return
+  mask.dataset.shape = key
+  const rotate = spin
+    ? '<animateTransform attributeName="transform" type="rotate" from="0 .5 .5" to="360 .5 .5" dur="8s" repeatCount="indefinite"/>'
+    : ''
+  if (shape <= 2) {
+    mask.innerHTML = `<rect width="1" height="1" rx="${[0.5, 0.24, 0.04][shape]}">${rotate}</rect>`
+  } else {
+    const [n, depth] = [
+      [10, 0.08],
+      [4, 0.15],
+      [12, 0.13],
+      [8, 0.1],
+      [5, 0],
+      [6, 0],
+    ][shape - 3]
+    const points = Array.from({ length: 120 }, (_, i) => {
+      const a = (2 * Math.PI * i) / 120
+      const wave = Math.cos(n * a) * (shape === 4 ? -1 : 1)
+      const r = depth
+        ? (1 - depth + depth * wave) / 2
+        : (0.5 * Math.cos(Math.PI / n)) / Math.cos((a % ((2 * Math.PI) / n)) - Math.PI / n)
+      return [(0.5 + r * Math.sin(a)).toFixed(4), (0.5 - r * Math.cos(a)).toFixed(4)].join(',')
+    })
+    mask.innerHTML = `<polygon points="${points.join(' ')}">${rotate}</polygon>`
+  }
+}
 function applyAppearance(s) {
   const b = document.body
   for (const k of ['--accent', '--tint', '--out', '--primary', '--paper']) b.style.removeProperty(k)
@@ -12,14 +54,17 @@ function applyAppearance(s) {
     radius: (s?.roundness ?? 16) + 'px',
     avatarSize: (s?.avatarSize ?? 48) + 'px',
     density: (s?.density ?? 8) + 'px',
-    blur: (s?.blur ?? 20) + 'px',
-    alpha: (s?.transparency ?? 76) + '%',
+    blur: (s?.blur ?? 30) + 'px',
+    alpha: (s?.transparency ?? 42) + '%',
+    bubbleAlpha: (s?.bubbleOpacity ?? 54) + '%',
+    glassRadius: (s?.glassRadius ?? 18) + 'px',
     listWidth: (s?.listWidth ?? 25) + 'vw',
     bubbleWidth: (s?.bubbleWidth ?? 83) + '%',
     font: s?.font || 'Manrope',
   }
   for (const [k, v] of Object.entries(css)) b.style.setProperty('--' + k, v)
   b.dataset.mode = s?.mode || 'md3e'
+  avatarMask(s?.glass ? s.avatarShape : 0, Boolean(s?.glass && s.avatarRotate && s.motion && s.avatarShape))
   if (!s) return
   if (s.background) b.style.setProperty('--paper', `url("data:image/jpeg;base64,${s.background}")`)
   if (s.customColor) {
@@ -37,6 +82,8 @@ function applyAppearance(s) {
   b.classList.toggle('noTails', !s.bubbleTails)
   b.classList.toggle('labels', s.showLabels)
   b.classList.toggle('contrast', s.contrast)
+  b.classList.toggle('unified', s.unified)
+  b.classList.toggle('glassBorder', s.glassBorder)
   b.classList.toggle('customWall', !!s.background && s.showWallpaper)
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
@@ -77,8 +124,23 @@ function appearance() {
     'palette',
     'Стили и интерфейс',
     'Изменения видны в образце и сохраняются в этом профиле.',
-    `<div class="sample wallpaper"><div class="message"><div class="bubble">Как выглядит чат?<time>10:24</time></div></div><div class="message out"><div class="bubble">Вот так<time>10:25 ${ico('check', 14)}</time></div></div></div>
+    `<div class="sample wallpaper"><div class="glassPreview">${avatar('Алиса Миронова', 1)}<b>Алиса Миронова</b>${ico('phone', 17)}</div><div class="message"><div class="bubble">Как выглядит чат?<time>10:24</time></div></div><div class="message out"><div class="bubble">Вот так<time>10:25 ${ico('check', 14)}</time></div></div></div>
  <div id="styleModes">${styles.map(([id, label]) => `<button class="styleChoice tab" data-a="style" data-id="${id}"><span class="styleCard ${id}"><i></i><i></i><i></i></span>${label}</button>`).join('')}</div>` +
+      `<div id="glassSliders">${group(
+        'Glass + MD3E',
+        control('unified', 'Единый фон', 'Продолжить обои чата под списком диалогов и профилем.') +
+          slider('blur', 'Размытие панелей', 0, 48) +
+          slider('transparency', 'Плотность панелей', 15, 85, '%') +
+          slider('bubbleOpacity', 'Плотность сообщений', 20, 95, '%') +
+          slider('glassRadius', 'Скругление панелей', 8, 28) +
+          control('glassBorder', 'Тонкая обводка') +
+          select(
+            'avatarShape',
+            'Форма аватара',
+            avatarShapes.map((label, i) => [i, label]),
+          ) +
+          control('avatarRotate', 'Вращать контур аватара', 'Для фигурных аватаров при включённой анимации.'),
+      )}</div>` +
       group(
         'Цвет и фон',
         select('theme', 'Тема', [
@@ -100,9 +162,8 @@ function appearance() {
             `<input id="customColor" aria-label="Свой цвет" type="color" data-pref="customColor">`,
           ) +
           control('showWallpaper', 'Фон переписки') +
-          `<div class="row"><label class="flat filepick">${ico('image')}Выбрать обои<input type="file" accept="image/jpeg,image/png,image/webp" id="wallInput" hidden></label>${btn('clearWall', 'rotate-ccw', 'Вернуть узор')}</div>`,
+          `<div class="row"><label class="flat filepick">${ico('image')}Выбрать обои<input type="file" accept="image/jpeg,image/png,image/webp" id="wallInput" hidden></label>${btn('clearWall', 'rotate-ccw', 'Встроенный фон')}</div>`,
       ) +
-      `<div id="glassSliders">${group('Стекло', slider('blur', 'Размытие', 0, 40) + slider('transparency', 'Непрозрачность', 40, 100, '%'))}</div>` +
       group(
         'Сообщения',
         select('font', 'Шрифт', ['Manrope', 'Roboto', 'Segoe UI', 'Arial', 'Georgia', 'monospace']) +

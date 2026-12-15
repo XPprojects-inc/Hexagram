@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 lines = [
-    "Hexagram 0.4.0 / Third-party notices",
+    "Hexagram 0.5.0 / Third-party notices",
     "Unofficial Telegram client. No affiliation with Telegram, exteraGram, AyuGram or MawGram.",
     "Android runtime: Chaquopy 17.2.0, https://chaquo.com/chaquopy/",
     "NTgCalls 3.0.7, https://github.com/pytgcalls/ntgcalls",

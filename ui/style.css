@@ -765,8 +765,7 @@ aside {
   position: relative;
   isolation: isolate;
 }
-.wallpaper:before,
-.glass .app:before {
+.wallpaper:before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1081,70 +1080,6 @@ dialog .shortcut {
 .openTab .icon {
   width: 28px;
   min-width: 28px;
-}
-.glass .app {
-  position: relative;
-  isolation: isolate;
-  background: #45373d;
-}
-.glass .app:before {
-  opacity: 0.24;
-  background-size: 550px;
-}
-.light.glass .app {
-  background: #eee3e6;
-}
-.glass .wallpaper,
-.glass #main {
-  background: transparent;
-}
-.glass .wallpaper:before {
-  display: none;
-}
-.glass
-  :is(
-    .chatHead,
-    .bubble,
-    .composerBox,
-    .search,
-    .info > *,
-    .shortcut,
-    .chat.current,
-    aside,
-    nav,
-    #openTabs,
-    #profile,
-    .scroll,
-    .demo
-  ) {
-  backdrop-filter: blur(20px);
-  background-color: #231e20b8;
-}
-.glass .out .bubble,
-.glass .chat.current {
-  background-color: #815667cf;
-}
-.light.glass
-  :is(
-    .chatHead,
-    .bubble,
-    .composerBox,
-    .search,
-    .info > *,
-    .shortcut,
-    .chat.current,
-    aside,
-    nav,
-    #openTabs,
-    #profile,
-    .scroll,
-    .demo
-  ) {
-  background-color: #ffffffb8;
-}
-.light.glass .out .bubble,
-.light.glass .chat.current {
-  background-color: #f6dbe6cc;
 }
 #voicebar {
   background: var(--input);

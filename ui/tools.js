@@ -120,7 +120,7 @@ function settingsPage() {
           control(
             'glass',
             'Glass + MD3E',
-            'Полупрозрачные панели поверх узора. По умолчанию используется MD3E.',
+            'Общие обои для чата и панелей. Размытие и прозрачность можно изменить в разделе «Стили и интерфейс».',
           ) +
           control('compact', 'Компактный список чатов') +
           control('clockSeconds', 'Секунды в сообщениях'),
@@ -135,7 +135,7 @@ function settingsPage() {
           control('notifications', 'Системные уведомления', 'Пока процесс Hexagram работает в фоне.') +
           `<label class="stack"><b>Фильтр сообщений</b><span class="sub">Скрывать сообщения с любой из строк, кроме чата Telegram. Одна фраза на строку. Регистр не учитывается.</span><textarea rows="4" maxlength="1500" id="filters" placeholder="Слова или фразы">${e(s.filters)}</textarea>${btn('filterSave', 'check', 'Сохранить фильтр', 'soft')}</label>`,
       ) +
-      '<p class="footnote">Hexagram 0.4.0 · Неофициальный клиент Telegram</p>',
+      '<p class="footnote">Hexagram 0.5.0 · Неофициальный клиент Telegram</p>',
   )
 }
 function pluginsPage() {

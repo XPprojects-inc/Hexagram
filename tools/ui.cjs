@@ -41,8 +41,13 @@ const html =
   read('ui/style.css') +
   read('ui/extra.css') +
   read('ui/social.css') +
+  read('ui/glass.css') +
+  ':root{--rain:url("data:image/webp;base64,' +
+  fs.readFileSync('ui/rain.webp').toString('base64') +
+  '")}' +
   '</style></head>' +
-  '<body><main id="root"><div class="splash">' +
+  '<body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="avatarMask" clipPathUnits="objectBoundingBox"></clipPath></defs></svg>' +
+  '<main id="root"><div class="splash">' +
   mark +
   'Hexagram<div class="spinner"></div></div></main><dialog id="dialog"></dialog><div id="toast" role="status"></div><script>' +
   read('node_modules/lottie-web/build/player/lottie_light_canvas.min.js') +
