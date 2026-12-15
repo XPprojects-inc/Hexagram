@@ -13,6 +13,7 @@ from social import Social
 from telethon import TelegramClient, errors, events, functions, types, utils
 from telethon.sessions import StringSession
 
+from peers import Peers
 from organizer import Organizer, group_key
 from content import enrich, formatting
 from library import Library
@@ -22,7 +23,7 @@ from guard import CodeGuard, SERVICE
 from private_chat import BASE, PrivateChats
 from voice import Voice
 from records import DEFAULT, Journal, bot_msg, tg_msg, demo_data, title
-from transport import Bot, Notice, PUBLIC, lookup, username
+from transport import Bot, Notice, RetryLater, PUBLIC, PAGES, lookup, public_page, username
 
 
 ERRORS = {
@@ -54,8 +55,8 @@ ERRORS = {
 def friendly(exc):
     if isinstance(exc, Notice):
         return str(exc)
-    if isinstance(exc, errors.FloodWaitError):
-        return f"Лимит Telegram. Повторите через {exc.seconds} с."
+    if isinstance(exc, (errors.FloodWaitError, errors.FloodPremiumWaitError)):
+        return f"Повторите через {exc.seconds} с."
     if isinstance(exc, (TimeoutError, OSError, ConnectionError)):
         return "Не удалось подключиться. Проверьте сеть и повторите."
     return ERRORS.get(
@@ -79,7 +80,8 @@ class Client:
         self.loaded = False
         self.recording = Recording(self)
         self.voice = self.private = self.presence = None
-        self.social = self.library = self.organizer = None
+        self.social = self.library = self.organizer = self.peers = None
+        self.retry_at = 0
 
     def save(self):
         if self.active != "demo":
@@ -137,9 +139,11 @@ class Client:
         self.status = ""
         self.chats, self.rows, self.plugins = {}, {}, {}
         self.account = self.prefs = self.journal = self.guard = None
-        self.social = self.library = self.organizer = None
+        self.social = self.library = self.organizer = self.peers = None
+        self.retry_at = 0
         self.dialog_limit = 80
         self.devices.clear()
+        self.links = {"https://my.telegram.org/apps"}
         self.changed += 1
 
     async def cancel(self):
@@ -158,7 +162,7 @@ class Client:
             data["apiHash"],
             device_model="Hexagram",
             system_version=str(self.host.platform()),
-            app_version="0.5.1",
+            app_version="0.5.2",
             lang_code="ru",
             system_lang_code="ru",
             flood_sleep_threshold=0,
@@ -178,7 +182,9 @@ class Client:
             return decode_app_keys(config) if bundled else json.loads(config)
         except Exception:
             if bundled:
-                raise Notice("Не удалось загрузить настройки Hexagram. Введите свои API ID и API Hash.") from None
+                raise Notice(
+                    "Не удалось загрузить настройки Hexagram. Введите свои API ID и API Hash."
+                ) from None
             raise Notice(
                 "Не удалось открыть ключи. Проверьте код настройки или введите API ID и Hash вручную."
             ) from None
@@ -204,7 +210,10 @@ class Client:
         if automatic and self.provision():
             app = self.credentials(data.get("setup", "").replace(" ", ""))
             data = dict(data, apiId=app["apiId"], apiHash=app["apiHash"])
-        if not re.fullmatch(r"[1-9][0-9]{0,9}", data.get("apiId", "")) or int(data["apiId"]) >= 2**31:
+        if (
+            not re.fullmatch(r"[1-9][0-9]{0,9}", data.get("apiId", ""))
+            or int(data["apiId"]) >= 2**31
+        ):
             raise Notice("Введите числовой API ID из my.telegram.org.")
         if not re.fullmatch(r"[0-9a-fA-F]{32}", data.get("apiHash", "")):
             raise Notice("API Hash должен содержать 32 шестнадцатеричных символа.")
@@ -268,7 +277,9 @@ class Client:
             login = data
             if data.get("bundledApp"):
                 if self.provision() != "bundled":
-                    raise Notice("Для этого профиля нужна сборка со встроенным входом. Можно войти заново со своими ключами.")
+                    raise Notice(
+                        "Для этого профиля нужна сборка со встроенным входом. Можно войти заново со своими ключами."
+                    )
                 app = self.credentials()
                 login = dict(data, apiId=int(app["apiId"]), apiHash=app["apiHash"])
             client = self.telegram(login)
@@ -314,6 +325,7 @@ class Client:
         if data["kind"] == "user":
             self.tg = client
         self.organizer = Organizer(self)
+        self.peers = Peers(self)
         self.library = Library(self)
         if data["kind"] == "user":
             client.add_event_handler(
@@ -426,6 +438,8 @@ class Client:
         self.changed += 1
         self.observe(row)
         if row["chat"] not in self.chats and not row["out"] and row["chat"] != SERVICE:
+            if self.retry_after():
+                return
             try:
                 peer = await event.get_input_chat()
                 notify = await self.tg(
@@ -433,6 +447,9 @@ class Client:
                 )
                 if self.organizer.muted_until(await event.get_chat(), notify) > time.time():
                     return
+            except (errors.FloodWaitError, errors.FloodPremiumWaitError) as error:
+                self.retry_at = max(self.retry_at, time.monotonic() + error.seconds)
+                return
             except Exception:
                 return
         if event.client is self.tg:
@@ -446,11 +463,18 @@ class Client:
 
     async def edited(self, event):
         if self.tg and event.client is self.tg:
+            self.peers.keyboards.pop((event.chat_id, event.message.id), None)
             self.observe(tg_msg(event.message))
             self.changed += 1
 
     async def deleted(self, event):
         if self.tg and event.client is self.tg:
+            ids = set(event.deleted_ids)
+            for key in list(self.peers.keyboards):
+                if key[1] in ids and (
+                    event.chat_id == key[0] or event.chat_id is None and key[0] > -(10**12)
+                ):
+                    del self.peers.keyboards[key]
             if self.prefs["history"]:
                 self.journal.deleted(event.chat_id, event.deleted_ids)
                 self.save()
@@ -502,6 +526,9 @@ class Client:
                             self.notify(row, 0)
                 if batch:
                     self.save()
+            except RetryLater as error:
+                self.status = "Обновления бота приостановлены. Возобновим автоматически."
+                await asyncio.sleep(error.seconds)
             except Notice as error:
                 self.status = str(error)
                 return
@@ -617,7 +644,11 @@ class Client:
         query = data.get("query", "").strip()
         if self.tg:
             page = await self.tg.get_messages(cid, limit=50, offset_id=offset, search=query or None)
-            rows = [tg_msg(item) for item in reversed(page) if item]
+            rows = [
+                dict(tg_msg(item), keyboard=self.peers.markup(cid, item))
+                for item in reversed(page)
+                if item
+            ]
             if self.chats.get(cid, {}).get("protected"):
                 for row in rows:
                     row.update(restricted=True, photo=False)
@@ -744,28 +775,9 @@ class Client:
                 )
                 cid = utils.get_peer_id(entity)
                 tg.update(status="found", title=title(entity), chat=cid)
-                if self.organizer:
-                    self.organizer.entities[cid] = entity
-                self.chats.setdefault(
-                    cid,
-                    dict(
-                        avatar=str(getattr(getattr(entity, "photo", None), "photo_id", "")),
-                        id=cid,
-                        title=tg["title"],
-                        kind="private"
-                        if isinstance(entity, types.User)
-                        else "channel"
-                        if getattr(entity, "broadcast", False)
-                        else "group",
-                        handle=handle,
-                        bot=bool(getattr(entity, "bot", False)),
-                        callable=isinstance(entity, types.User)
-                        and not (entity.is_self or entity.deleted or entity.bot or cid == SERVICE),
-                        preview="@" + handle,
-                        unread=0,
-                        date=0,
-                    ),
-                )
+                self.peers.offer(entity)
+                if not self.prefs["streamer"] and getattr(entity, "phone", None):
+                    tg["phone"] = entity.phone
             except (
                 ValueError,
                 StopIteration,
@@ -773,6 +785,8 @@ class Client:
                 errors.UsernameNotOccupiedError,
             ):
                 tg["status"] = "missing"
+            except (errors.FloodWaitError, errors.FloodPremiumWaitError):
+                raise
             except (OSError, errors.RPCError):
                 tg["status"] = "unknown"
         if self.bot and re.fullmatch("[a-zA-Z][a-zA-Z0-9_]{2,31}", handle):
@@ -795,12 +809,17 @@ class Client:
                             date=0,
                         ),
                     )
+            except RetryLater:
+                raise
             except (Notice, OSError):
                 pass
         results = [tg]
         if data.get("external"):
             results.extend(
-                await asyncio.gather(*(asyncio.to_thread(lookup, p, handle) for p in PUBLIC))
+                await asyncio.gather(
+                    *(asyncio.to_thread(lookup, p, handle) for p in PUBLIC),
+                    *(asyncio.to_thread(public_page, p, handle) for p in PAGES),
+                )
             )
         self.links.update(r["url"] for r in results)
         return results
@@ -941,7 +960,19 @@ class Client:
         self.save()
         return self.snapshot()
 
+    def retry_after(self):
+        return max(0, int(self.retry_at - time.monotonic() + 0.999))
+
     async def dispatch(self, op, d):
+        owner = self.active
+        try:
+            return await self._dispatch(op, d)
+        except (errors.FloodWaitError, errors.FloodPremiumWaitError, RetryLater) as error:
+            if owner and owner == self.active:
+                self.retry_at = max(self.retry_at, time.monotonic() + max(1, error.seconds))
+            raise
+
+    async def _dispatch(self, op, d):
         if op == "videoFrames":
             if self.voice and d.get("_profile") == self.active:
                 return self.voice.read_frames(d.get("callId"))
@@ -951,6 +982,7 @@ class Client:
                 self.private.expire()
             return dict(
                 version=self.changed,
+                retryAfter=self.retry_after(),
                 typing=self.organizer.activity_text(d.get("chat")) if self.organizer else "",
                 call=self.voice.view if self.voice else None,
                 until=self.guard.until if self.active else 0,
@@ -963,6 +995,8 @@ class Client:
         if op in ("asset", "chunk") and self.library and self.active:
             if d.get("_profile") != self.active:
                 raise Notice("Сменился профиль.")
+            if op == "asset" and self.retry_after():
+                raise Notice("Загрузка временно приостановлена.")
             library = self.library
             response = await library.action(op, d)
             if library is self.library:
@@ -1006,6 +1040,21 @@ class Client:
                     self.save()
                 await self.close()
                 return dict(profiles=self.profiles())
+            if (
+                op in ("dialogs", "messages", "discover", "typing", "read", "contactInfo", "search")
+                and self.retry_after()
+            ):
+                raise Notice(f"Повторите через {self.retry_after()} с.")
+            if op == "discover":
+                return await self.peers.discover(d["query"])
+            if op == "selectPeer":
+                return self.peers.select(int(d["chat"]))
+            if op == "contactInfo":
+                return await self.peers.info(int(d["chat"]))
+            if op == "contactQr":
+                return self.peers.qr(int(d["chat"]), d["handle"])
+            if op == "pressButton":
+                return await self.peers.press(d)
             if op == "settings":
                 result = self.settings(d)
                 if d.get("key") == "ghost" and self.tg:

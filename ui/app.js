@@ -70,7 +70,10 @@ async function call(op, data = {}) {
       })
     : await window.pywebview.api.request(raw)
   const response = JSON.parse(result)
-  if (response.error) throw Error(response.error)
+  if (response.error) {
+    if (response.retryAfter && me) syncAfter = Math.max(syncAfter, Date.now() + response.retryAfter * 1000)
+    throw Object.assign(Error(response.error), { retryAfter: response.retryAfter })
+  }
   return response.data
 }
 function toast(text) {
@@ -162,7 +165,7 @@ function loginPage(kind = 'phone') {
  </form>
  <div class="footnote">${ico('lock-keyhole', 15)} Сессии шифруются на этом устройстве</div>
  </div></div>
- <footer><span>Hexagram <b>0.5.1</b></span><span>Telegram API</span></footer>
+ <footer><span>Hexagram <b>0.5.2</b></span><span>Telegram API</span></footer>
  </section>`
 }
 async function authResult(data) {
@@ -184,18 +187,7 @@ async function authResult(data) {
     $('#auth input').focus()
     return
   }
-  const canvas = $('#qr'),
-    n = data.matrix.length
-  canvas.width = canvas.height = n * 6
-  const c = canvas.getContext('2d')
-  c.fillStyle = '#fff'
-  c.fillRect(0, 0, n * 6, n * 6)
-  c.fillStyle = '#000'
-  data.matrix.forEach((row, i) =>
-    row.forEach((x, j) => {
-      if (x) c.fillRect(j * 6, i * 6, 6, 6)
-    }),
-  )
+  drawQR($('#qr'), data.matrix)
   qrTimer = setInterval(async () => {
     if (pending) return
     pending = true
@@ -268,6 +260,19 @@ function renderShell(view = page) {
   else if (view === 'search') searchPage()
   else settingsPage()
 }
+function drawQR(canvas, matrix) {
+  const n = matrix.length
+  canvas.width = canvas.height = n * 6
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#fff'
+  c.fillRect(0, 0, n * 6, n * 6)
+  c.fillStyle = '#000'
+  matrix.forEach((row, i) =>
+    row.forEach((x, j) => {
+      if (x) c.fillRect(j * 6, i * 6, 6, 6)
+    }),
+  )
+}
 function banner() {
   if (!me || !$('#banner')) return
   const until = me.until * 1000 > Date.now()
@@ -275,6 +280,9 @@ function banner() {
     (me.kind === 'demo' ? `<div class="demo">Деморежим ${btn('switch', '', 'Выйти', 'link')}</div>` : '') +
     (until
       ? `<div class="attention">${ico('bell-off', 16)} Коды входа · пауза до ${clock(me.until)} ${btn('restore', '', 'Вернуть звук', 'link')}</div>`
+      : '') +
+    (syncPaused
+      ? '<div class="attention" role="status">Обновления приостановлены. Продолжим автоматически.</div>'
       : '') +
     (me.status ? `<div class="attention">${e(me.status)}</div>` : '')
 }
@@ -293,7 +301,11 @@ async function boot() {
       btn('retry', 'rotate-ccw', 'Повторить', 'flat')
   }
 }
-let checking = false
+let checking = false,
+  syncAfter = 0,
+  syncFailures = 0,
+  retrySync = false,
+  syncPaused = false
 setInterval(async () => {
   if (!me || checking || document.hidden) return
   checking = true
@@ -308,18 +320,32 @@ setInterval(async () => {
       me.call = p.call
       drawCall()
     }
-    if (p.until !== me.until || p.status !== me.status || (me.until && me.until * 1000 <= Date.now())) {
+    const paused = Boolean(p.retryAfter)
+    if (paused) retrySync = true
+    if (paused) syncAfter = Math.max(syncAfter, Date.now() + p.retryAfter * 1000)
+    if (
+      paused !== syncPaused ||
+      p.until !== me.until ||
+      p.status !== me.status ||
+      (me.until && me.until * 1000 <= Date.now())
+    ) {
+      syncPaused = paused
       me.until = p.until
       me.status = p.status
       banner()
     }
-    if (page === 'chats' && p.version !== me.version) {
-      await refreshDialogs()
-      if (chat && page === 'chats') await loadMessages(false, true)
+    if (page === 'chats' && Date.now() >= syncAfter && (retrySync || p.version !== me.version)) {
+      syncAfter = Date.now() + 4500
+      await refreshDialogs(false, true)
+      if (chat && chat === current && page === 'chats') await loadMessages(false, true)
+      retrySync = false
+      syncFailures = 0
       if (me?.active === key) me.version = p.version
     }
   } catch (err) {
-    toast(err.message)
+    const wait = err.retryAfter || Math.min(90, 5 * 2 ** Math.min(syncFailures, 5))
+    syncAfter = Math.max(syncAfter, Date.now() + wait * 1000)
+    if (++syncFailures === 1 && !err.retryAfter) toast(err.message)
   } finally {
     checking = false
   }

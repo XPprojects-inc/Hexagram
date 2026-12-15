@@ -138,6 +138,20 @@ class Social:
         else:
             req = f.messages.RequestMainWebViewRequest(bot=user, **params)
         result = await self.tg(req)
+        self.show_app(peer, user, result)
+
+    async def button_app(self, cid, bot, kind):
+        web_origin(kind.url)
+        peer = await self.tg.get_input_entity(cid)
+        user = utils.get_input_user(bot)
+        platform = "android" if self.c.host.platform() == "Android" else "tdesktop"
+        if isinstance(kind, t.ButtonTypeSimpleWebView):
+            request = f.messages.RequestSimpleWebViewRequest(user, platform, url=kind.url)
+        else:
+            request = f.messages.RequestWebViewRequest(peer, user, platform, url=kind.url)
+        self.show_app(peer, user, await self.tg(request))
+
+    def show_app(self, peer, user, result):
         domain = web_origin(result.url)
         if self.apps:
             self.apps.cancel()

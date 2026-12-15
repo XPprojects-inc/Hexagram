@@ -138,7 +138,6 @@ class Library:
         "makePoll",
         "saveFile",
         "openUrl",
-        "contactInfo",
         "pinMessage",
         "unpinMessage",
         "dice",
@@ -234,6 +233,19 @@ class Library:
                 entity, file=bytes, download_big=not preview
             )
             mime = "image/jpeg"
+        elif kind == "profileMusic":
+            profile = self.c.peers.profiles.get(cid)
+            doc = profile[2] if profile else None
+            if (
+                save
+                or self.c.prefs["streamer"]
+                or not doc
+                or doc.id != mid
+                or doc.size > 16 * 1024**2
+            ):
+                raise Notice("Трек недоступен или больше 16 МБ.")
+            blob = await self.tg.download_media(doc, file=bytes, progress_callback=limited)
+            mime = doc.mime_type
         elif kind == "sticker":
             doc = self.documents.get(str(mid))
             if not doc:
@@ -530,19 +542,6 @@ class Library:
             if not blob:
                 raise Notice("Файл недоступен.")
             return self.c.host.saveDownload(filename, blob)
-        if op == "contactInfo":
-            peer = await tg.get_entity(cid)
-            full = (
-                (await tg(f.users.GetFullUserRequest(peer))).full_user
-                if isinstance(peer, t.User)
-                else None
-            )
-            return dict(
-                name=title(peer),
-                about=getattr(full, "about", ""),
-                username=getattr(peer, "username", ""),
-                phone=getattr(peer, "phone", "") if not self.c.prefs["streamer"] else "",
-            )
         if op == "packs":
             result = await tg(f.messages.GetAllStickersRequest(0))
             self.packs = {str(s.id): t.InputStickerSetID(s.id, s.access_hash) for s in result.sets}

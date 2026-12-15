@@ -41,32 +41,35 @@ function profileBody(c) {
   const muted = isMuted(c),
     secret = c.kind === 'secret'
   const item = (v, k) => `<div class="detail">${e(v)}<span class="sub">${k}</span></div>`
-  return `<div class="person">${c.avatar && !me.prefs.streamer ? `<button class="openPortrait" data-a="viewAvatar" aria-label="Открыть фото профиля">${chatAvatar(c)}</button>` : chatAvatar(c)}<h3>${e(c.title)}</h3><span class="sub">${e(c.status || kindName(c))}</span></div>
+  return `<div class="person">${c.avatar && !me.prefs.streamer ? `<button class="openPortrait" data-a="viewAvatar" aria-label="Открыть фото профиля">${chatAvatar(c)}</button>` : chatAvatar(c)}<h3>${e(c.title)}</h3><span class="sub"><span class="peerBadges"></span>${e(c.status || (c.bot ? 'Бот' : kindName(c)))}</span><div class="peerSong"></div></div>
   <div class="shortcuts">
   ${btn('focusChat', 'message-circle', 'Чат', 'shortcut')}
   ${btn('mute', muted ? 'bell-off' : 'bell', muted ? 'Без звука' : 'Звук', 'shortcut')}
   ${c.callable ? btn('dial', 'phone', 'Звонок', 'shortcut') : btn('findProfile', 'search', 'Поиск', 'shortcut')}
   </div>
+  <div class="peerMore">${cardDetails(c)}</div>
   <div class="info">
-  ${!me.prefs.streamer && !secret ? (c.handle ? item('@' + c.handle, 'Имя пользователя') : '') + item(c.id, 'Telegram ID') : ''}
   ${c.serverMuted ? item('Отключены', 'Уведомления в Telegram') : ''}
   ${c.date ? item(day(c.date) + ' · ' + clock(c.date), 'Последнее событие') : ''}
   ${secret ? item('Только на этом устройстве', 'Секретный чат · эксперимент') : ''}</div>
   <div class="info">
   ${!secret ? btn('manage', 'sliders-horizontal', 'Управление чатом', 'flat') : ''}
-  ${c.callable && me.kind === 'user' ? btn('contact', 'contact', 'О собеседнике', 'flat') : ''}
+  ${c.saved && me.kind !== 'bot' ? btn('editProfile', 'pen-line', 'Изменить профиль', 'flat') : ''}
   ${c.callable ? btn('secretStart', 'lock-keyhole', 'Секретный чат', 'flat') : ''}
   ${c.callable ? btn('findProfile', 'search', 'Найти сообщение', 'flat') : ''}
   ${secret ? secretActions(c) : me.prefs.history ? btn('journalProfile', 'history', 'Правки и удаления', 'flat') : ''}
   </div>`
 }
+matchMedia('(min-width:1080px)').addEventListener('change', drawProfile)
 function drawProfile() {
   const target = $('#profile')
   if (!target) return
   target.hidden = !chat || !showProfile
-  target.innerHTML = target.hidden
-    ? ''
-    : btn('profile', 'x', 'Скрыть профиль', 'icon dismiss') + profileBody(chat)
+  updateHtml(
+    target,
+    target.hidden ? '' : btn('profile', 'x', 'Скрыть профиль', 'icon dismiss') + profileBody(chat),
+  )
+  if (!target.hidden) fillProfile(target, chat)
 }
 function secretActions(c) {
   return (
@@ -196,7 +199,7 @@ const features = {
     } else drawTabs()
   },
   profile() {
-    if (innerWidth < 1080) popup('Профиль', profileBody(chat))
+    if (innerWidth < 1080) openPeerCard()
     else {
       showProfile = !showProfile
       drawProfile()

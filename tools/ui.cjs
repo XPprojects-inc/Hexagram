@@ -42,6 +42,7 @@ const html =
   read('ui/extra.css') +
   read('ui/social.css') +
   read('ui/glass.css') +
+  read('ui/telegram.css') +
   ':root{--rain:url("data:image/webp;base64,' +
   fs.readFileSync('ui/rain.webp').toString('base64') +
   '")}' +
@@ -55,7 +56,18 @@ const html =
   'const assets=' +
   JSON.stringify(bits) +
   ';\n' +
-  ['app', 'conversation', 'tools', 'features', 'organize', 'media', 'customize', 'admin', 'social']
+  [
+    'app',
+    'conversation',
+    'tools',
+    'features',
+    'organize',
+    'media',
+    'customize',
+    'admin',
+    'social',
+    'telegram',
+  ]
     .map((x) => read('ui/' + x + '.js'))
     .join('\n') +
   '</script></body></html>'

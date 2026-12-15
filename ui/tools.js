@@ -135,7 +135,7 @@ function settingsPage() {
           control('notifications', 'Системные уведомления', 'Пока процесс Hexagram работает в фоне.') +
           `<label class="stack"><b>Фильтр сообщений</b><span class="sub">Скрывать сообщения с любой из строк, кроме чата Telegram. Одна фраза на строку. Регистр не учитывается.</span><textarea rows="4" maxlength="1500" id="filters" placeholder="Слова или фразы">${e(s.filters)}</textarea>${btn('filterSave', 'check', 'Сохранить фильтр', 'soft')}</label>`,
       ) +
-      '<p class="footnote">Hexagram 0.5.1 · Неофициальный клиент Telegram</p>',
+      '<p class="footnote">Hexagram 0.5.2 · Неофициальный клиент Telegram</p>',
   )
 }
 function pluginsPage() {
@@ -177,8 +177,8 @@ function searchPage() {
     'Поиск по нику',
     'Найдите публичный профиль по @username или ссылке t.me.',
     `<form id="lookup"><div class="row"><input class="grow" name="name" aria-label="Имя пользователя" value="${e(lastHandle)}" maxlength="64" required placeholder="@username" autocomplete="off" autocapitalize="off"><button class="primary inline">${ico('search')}Найти</button></div>
- <label class="consent"><input name="outside" type="checkbox" ${external ? 'checked' : ''}><span>Также отправить ник в GitHub, GitLab, DEV, Chess.com и Codeberg</span></label></form><div id="results"></div>
- <div class="note">${ico('info')}<span>${me.kind === 'bot' ? 'Бот может проверить каналы и публичные супергруппы. Для поиска людей войдите в личный аккаунт. ' : me.kind === 'demo' ? 'Для проверки в Telegram войдите в личный аккаунт. Сейчас доступна прямая ссылка. ' : ''}Совпадение имени на разных сайтах не подтверждает, что аккаунты принадлежат одному человеку.</span></div>`,
+ <label class="consent"><input name="outside" type="checkbox" ${external ? 'checked' : ''}><span>Отправить ник для проверки в VK, Одноклассники, MAX, GitHub, GitLab, DEV, Chess.com и Codeberg</span></label></form><div id="results"></div>
+ <div class="note">${ico('info')}<span>${me.kind === 'bot' ? 'Бот может проверить каналы и публичные супергруппы. Для поиска людей войдите в личный аккаунт. ' : me.kind === 'demo' ? 'Для проверки в Telegram войдите в личный аккаунт. Сейчас доступна прямая ссылка. ' : ''}Номер виден только при доступе к нему в Telegram. Город регистрации Telegram не сообщает. Совпадение имени на разных сайтах не подтверждает, что аккаунты принадлежат одному человеку.</span></div>`,
   )
   searchResults()
   $('#lookup input').focus()
@@ -189,8 +189,9 @@ async function search(data) {
   lookupResults = []
   $('#results').innerHTML = '<div class="spinner"></div>'
   try {
-    lookupResults = await call('search', { name: lastHandle, external })
-    if (me.kind === 'user' && lookupResults[0]?.chat) await refreshDialogs()
+    const owner = me.active
+    const rows = await call('search', { name: lastHandle, external })
+    if (me?.active === owner) lookupResults = rows
   } finally {
     searchResults()
   }
@@ -198,8 +199,9 @@ async function search(data) {
 function searchResults() {
   if (!$('#results')) return
   const labels = {
-    link: 'Открыть ссылку',
+    link: 'Проверить вручную',
     found: 'Ник найден',
+    public: 'Публичная страница с таким адресом',
     missing: 'Не найден',
     unknown: 'Не удалось проверить',
   }
@@ -209,7 +211,7 @@ function searchResults() {
         lookupResults
           .map(
             (r, i) =>
-              `<div class="control"><span class="tile">${ico(r.source === 'Telegram' ? 'messages-square' : 'earth')}</span><span class="grow"><b>${e(r.source)} ${r.title ? '· ' + e(r.title) : ''}</b><span class="sub ${r.status === 'found' ? 'green' : ''}">${labels[r.status]}</span></span>${r.chat ? btn('openFound', 'messages-square', 'Чат', 'soft', r.chat) : ''}${r.status !== 'missing' ? btn('external', 'external-link', 'Открыть профиль', 'icon', i) : ''}</div>`,
+              `<div class="control"><span class="tile">${ico(r.source === 'Telegram' ? 'messages-square' : 'earth')}</span><span class="grow"><b>${e(r.source)} ${r.title ? '· ' + e(r.title) : ''}</b><span class="sub ${r.status === 'found' ? 'green' : ''}">${labels[r.status]}${r.phone && !me.prefs.streamer ? ' · +' + e(r.phone) : ''}</span></span>${r.chat ? btn('openFound', 'messages-square', 'Чат', 'soft', r.chat) : ''}${r.status !== 'missing' ? btn('external', 'external-link', 'Открыть профиль', 'icon', i) : ''}</div>`,
           )
           .join(''),
       )
@@ -270,6 +272,6 @@ async function toolsAction(a, id) {
       me = await call('plugin', { op: 'remove', id })
       pluginsPage()
     })
-  if (a === 'openFound') await openChat(chats.find((c) => c.id === Number(id)))
+  if (a === 'openFound') await features.selectPeer(id)
   if (a === 'external') await call('link', { url: lookupResults[Number(id)].url })
 }

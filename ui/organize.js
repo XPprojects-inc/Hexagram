@@ -24,6 +24,7 @@ document.addEventListener('contextmenu', (ev) => {
   )
 })
 function resetLibrary() {
+  resetTelegram()
   folderId = 0
   menuChat = null
   folders = []
@@ -81,11 +82,17 @@ function visibleDialogs(query) {
     folderId === -1
       ? btn('folder', 'arrow-left', 'Архив · Назад к чатам', 'flat', 0)
       : `<button class="archive" data-a="folder" data-id="-1"><span class="avatar">${ico('archive')}</span><span class="grow"><strong>Архив</strong><span class="sub cut">${e(me.prefs.streamer || !me.prefs.showPreviews ? 'Скрыто' : archived.map((c) => c.title).join(', ') || 'Нет чатов')}</span></span>${badge ? `<b class="badge quiet">${badge}</b>` : ''}</button>`
+  row.innerHTML += btn(
+    'archiveVisibility',
+    me.prefs.hideArchive ? 'eye' : 'eye-off',
+    me.prefs.hideArchive ? 'Вернуть архив в список' : 'Скрыть архив',
+  )
   const pins = currentFolder()?.pins || []
   const pos = (c) => (pins.includes(c.id) ? pins.indexOf(c.id) : Infinity)
   return chats
     .filter(
       (c) =>
+        (!c.archived || !me.prefs.hideArchive || folderId === -1) &&
         (inFolder(c, folderId) || (query && folderId === 0)) &&
         (c.title + ' ' + (c.handle ? '@' + c.handle : '')).toLowerCase().includes(query) &&
         (!dialogKind ||
@@ -251,13 +258,7 @@ Object.assign(features, {
       `<p>Введите эти 16 цифр при входе в личную сборку Hexagram. Не передавайте код другим людям.</p><code>${e(code.match(/.{4}/g).join(' '))}</code>`,
     )
   },
-  async contact() {
-    const c = await call('contactInfo', { chat: chat.id })
-    popup(
-      c.name,
-      `<p class="body">${[c.username ? '@' + c.username : '', c.phone ? '+' + c.phone : '', c.about].filter(Boolean).map(e).join('\n') || 'Нет дополнительных сведений'}</p>`,
-    )
-  },
+  contact: openPeerCard,
   async editProfile() {
     profileData = await call('profile')
     profileEditor()

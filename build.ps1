@@ -48,8 +48,8 @@ if ($Target -eq 'test') {
     Assert-HexagramStep 'Windows host tests'
 }
 if ($Target -in 'windows','both') {
-    $win = "$output/0.5.1/Hexagram"
-    & $python -m PyInstaller --noconfirm --distpath "$output/0.5.1" --windowed --onedir --name Hexagram --paths core --icon ui/hexagram.ico --add-data 'web/index.html;web' --add-data 'ui/hexagram.ico;ui' --hidden-import win32timezone @windowsOptions desktop.py
+    $win = "$output/0.5.2/Hexagram"
+    & $python -m PyInstaller --noconfirm --distpath "$output/0.5.2" --windowed --onedir --name Hexagram --paths core --icon ui/hexagram.ico --add-data 'web/index.html;web' --add-data 'ui/hexagram.ico;ui' --hidden-import win32timezone @windowsOptions desktop.py
     Assert-HexagramStep 'Windows bundle'
     if ((Test-Path -LiteralPath "$win/_internal/hexagram_config.dll") -ne $WithAppKeys.IsPresent) {
         throw 'Unexpected Windows login configuration'

@@ -25,21 +25,28 @@ function chatLayout() {
    .map(([id, name]) => tab(id, '', name, dialogKind, 'kind'))
    .join(
      '',
-   )}${me.prefs.hideArchive && me.kind !== 'bot' ? btn('folder', 'archive', 'Архив', 'icon', -1) : ''}${btn('refresh', 'refresh-cw', 'Обновить')}</div>
+   )}${me.kind !== 'bot' ? `<span id="archiveShortcut" ${me.prefs.hideArchive ? '' : 'hidden'}>${btn('folder', 'archive', 'Архив', 'icon', -1)}</span>` : ''}${btn('refresh', 'refresh-cw', 'Обновить')}</div>
  <div id="archiveRow"></div><div id="dialogs"></div></aside>
  <article class="wallpaper" id="conversation"></article><section id="profile"></section></div><div id="openTabs"></div>`
-  $('#filter').oninput = renderDialogs
+  $('#filter').oninput = searchDialogs
   renderFolders()
   renderDialogs()
   renderChat()
 }
-async function refreshDialogs(add = false) {
+async function refreshDialogs(add = false, background = false) {
   const key = me.active
   const response = await call('dialogs', { more: add })
   if (key !== me?.active) return
+  if (
+    background &&
+    JSON.stringify(chats) === JSON.stringify(response.items) &&
+    JSON.stringify(folders) === JSON.stringify(response.folders) &&
+    more === response.more
+  )
+    return
   chats = response.items
   folders = response.folders || []
-  if (response.warning) toast(response.warning)
+  if (response.warning && !background) toast(response.warning)
   renderFolders()
   more = response.more
   openedChats = openedChats.filter((c) => c.kind !== 'secret' || chats.some((d) => d.id === c.id))
@@ -64,9 +71,11 @@ async function refreshDialogs(add = false) {
 }
 function renderDialogs() {
   if (!$('#dialogs')) return
-  const q = $('#filter').value.toLowerCase()
+  const q = $('#filter').value.trim().toLowerCase()
   const items = visibleDialogs(q)
-  $('#dialogs').innerHTML =
+  const remote = discoveryHTML()
+  updateHtml(
+    $('#dialogs'),
     items
       .map(
         (c) => `<button class="chat ${chat?.id === c.id ? 'current' : ''}" data-a="chat" data-id="${c.id}">
@@ -76,14 +85,16 @@ function renderDialogs() {
  </span></button>`,
       )
       .join('') +
-    (more ? btn('more', '', 'Загрузить ещё', 'flat center') : '') +
-    (!items.length
-      ? empty(
-          'messages-square',
-          q ? 'Ничего не найдено' : me.kind === 'bot' ? 'Ожидаем сообщения боту' : 'Пока нет чатов',
-          me.kind === 'bot' ? 'В списке появятся новые диалоги.' : '',
-        )
-      : '')
+      remote +
+      (more ? btn('more', '', 'Загрузить ещё', 'flat center') : '') +
+      (!items.length && !remote
+        ? empty(
+            'messages-square',
+            q ? 'Ничего не найдено' : me.kind === 'bot' ? 'Ожидаем сообщения боту' : 'Пока нет чатов',
+            me.kind === 'bot' ? 'В списке появятся новые диалоги.' : '',
+          )
+        : ''),
+  )
 }
 async function openChat(item) {
   if (!item) throw Error('Диалог больше недоступен.')
@@ -121,7 +132,7 @@ function renderChat() {
   const secret = c.kind === 'secret',
     waiting = secret && c.phase !== 'active'
   const head = `<div class="chatHead">${btn('back', 'arrow-left', 'К списку', 'icon mobile')}
- <button class="who grow" data-a="profile"><span class="mobile">${chatAvatar(c)}</span><span class="grow"><strong class="cut">${e(c.title)}</strong><span class="sub cut">${e(chatSubtitle(c))}</span></span></button>
+ <button class="who grow" data-a="contact"><span class="mobile">${chatAvatar(c)}</span><span class="grow"><strong class="cut">${e(c.title)}</strong><span class="sub cut">${e(chatSubtitle(c))}</span></span></button>
  ${me.kind === 'user' && me.prefs.showCall && !secret && groupKind(c) ? btn('room', 'radio', 'Групповой звонок') : ''}
  ${me.kind === 'user' && me.prefs.showCall && c.callable ? btn('videoDial', 'video', 'Видеозвонок') : ''}
  ${waiting ? '' : btn('find', 'search', 'Найти в чате')}${c.callable && me.prefs.showCall ? btn('dial', 'phone', 'Позвонить') : ''}
@@ -141,12 +152,13 @@ function renderChat() {
  ${me.kind === 'user' && !secret ? btn('attach', 'paperclip', 'Прикрепить файл') + '<input type="file" id="upload" multiple hidden>' : ''}
  <textarea id="text" ${secret ? 'autocomplete="off" spellcheck="false" autocorrect="off"' : ''} placeholder="Сообщение" aria-label="Сообщение" maxlength="4096" rows="1">${e(drafts[c.id] || '')}</textarea>
  <span id="counter"></span>
+ <button type="button" class="icon" data-a="toggleKeys" aria-label="Клавиатура бота" hidden>${ico('keyboard')}</button>
  ${me.kind === 'user' && !secret ? btn('record', 'mic', 'Голосовое сообщение') : ''}
  ${me.kind === 'user' && !secret ? btn('packs', 'sticker', 'Стикеры') : ''}
  ${me.prefs.showEmoji ? btn('emoji', 'smile', 'Эмодзи') : ''}
  ${secret ? '' : btn('options', 'clock-3', 'Параметры отправки')}
  <button class="send" aria-label="Отправить">${ico('send-horizontal', 22)}</button>
- </form></div>`
+ </form><div id="botKeyboard" hidden></div></div>`
   let lastAction = 0
   $('#text').oninput = () => {
     resizeInput()
@@ -218,17 +230,19 @@ function updateMode() {
     ? `<span class="cut">${e(bits.join(' · '))}</span>${btn('reset', 'x', 'Сбросить')}`
     : ''
 }
+const lastRead = new Map()
 async function loadMessages(older = false, update = false) {
   if (!chat || !$('#stream')) return
   const id = chat.id,
     version = ++focusVersion
-  if (!older && !update) $('#stream').innerHTML = '<div class="spinner"></div>'
+  if (!older && !update && !msgs.length) $('#stream').innerHTML = '<div class="spinner"></div>'
   try {
     const result = await call('messages', { chat: id, offset: older ? offset : 0, query })
     if (chat?.id !== id || version !== focusVersion || !$('#stream')) return
     const area = $('#stream'),
       dist = area.scrollHeight - area.scrollTop
     const end = dist <= area.clientHeight + 110
+    const previous = update ? JSON.stringify(msgs) : null
     if (update && chat.kind !== 'secret' && msgs.length >= 50 && result.items.length) {
       const first = result.items[0].id
       msgs = [...msgs.filter((m) => m.id < first), ...result.items]
@@ -236,11 +250,23 @@ async function loadMessages(older = false, update = false) {
       msgs = older ? [...result.items, ...msgs] : result.items
       offset = result.offset
     }
-    drawMessages()
-    if (older) area.scrollTop = area.scrollHeight - dist
-    else if (update && !end) area.scrollTop = Math.max(0, area.scrollHeight - dist)
+    const redraw =
+      !update ||
+      area.dataset.seen !== String(chat.seen) ||
+      previous !== JSON.stringify(msgs) ||
+      !area.querySelector('.message,.event,.empty')
+    if (redraw) drawMessages()
+    if (redraw && older) area.scrollTop = area.scrollHeight - dist
+    else if (redraw && update && !end) area.scrollTop = Math.max(0, area.scrollHeight - dist)
     if (!me.prefs.ghost && !older && !query && msgs.length && !document.hidden && (!update || end)) {
-      await call('read', { chat: id, id: msgs.at(-1).id })
+      const latest = msgs.at(-1)
+      if (update && lastRead.get(id) === latest.id) return
+      try {
+        await call('read', { chat: id, id: latest.id })
+      } catch {
+        return
+      }
+      lastRead.set(id, latest.id)
       const c = chats.find((c) => c.id === id)
       if (c) {
         c.unread = 0
@@ -249,7 +275,8 @@ async function loadMessages(older = false, update = false) {
       renderDialogs()
     }
   } catch (err) {
-    if ($('#stream') && chat?.id === id && !update)
+    if (chat?.id !== id || version !== focusVersion) return
+    if ($('#stream') && !update && !msgs.length)
       $('#stream').innerHTML =
         empty('circle-alert', err.message) + btn('refresh', '', 'Повторить', 'flat center')
     else throw err
@@ -290,6 +317,7 @@ function drawMessages() {
     msgs = msgs.filter((m) => !m.expires || m.expires * 1000 > Date.now())
   }
   let date = ''
+  stream.dataset.seen = String(chat.seen)
   stream.innerHTML =
     (offset ? btn('older', 'history', 'Ранее', 'soft center') : '') +
     messageBatches(msgs)
@@ -326,11 +354,16 @@ function drawMessages() {
         : `<span class="body">${formatText(m)}</span>`
     }
     <time>${m.pinned ? ico('pin', 12) : ''}${m.views ? ico('eye', 12) + e(m.views) : ''}${m.edited ? 'изм. ' : ''}${clock(m.date)} ${m.out ? ico(chat.seen >= m.id ? 'check-check' : 'check', 15) : ''}</time>
-    ${m.reactions?.length ? `<div class="reactions">${e(m.reactions.join('  '))}</div>` : ''}</div>${me.prefs.quickActions && chat.kind !== 'secret' ? `<div class="quick">${btn('fastReply', 'reply', 'Ответить', 'icon', m.id)}${btn('fastReact', 'heart', 'Поставить реакцию', 'icon', m.id)}</div>` : ''}</div>`
+    ${m.reactions?.length ? `<div class="reactions">${e(m.reactions.join('  '))}</div>` : ''}</div>${me.prefs.quickActions && chat.kind !== 'secret' ? `<div class="quick">${btn('fastReply', 'reply', 'Ответить', 'icon', m.id)}${btn('fastReact', 'heart', 'Поставить реакцию', 'icon', m.id)}</div>` : ''}</div>${inlineKeys(m)}`
         )
       })
       .join('') +
-    (!msgs.length ? empty('messages-square', query ? 'Ничего не найдено' : 'Нет сообщений', '') : '')
+    (!msgs.length && chat.bot && !query && me.kind === 'user'
+      ? btn('botStart', 'play', 'Запустить бота', 'soft center')
+      : !msgs.length
+        ? empty('messages-square', query ? 'Ничего не найдено' : 'Нет сообщений', '')
+        : '')
+  drawKeyboard()
   stream.scrollTop = stream.scrollHeight
   stream.querySelectorAll('.bubble').forEach((el) => {
     el.onkeydown = (ev) => {
@@ -425,7 +458,7 @@ async function chatAction(a, id) {
     document
       .querySelectorAll('.kinds button')
       .forEach((x) => x.classList.toggle('selected', x.dataset.id === id))
-    renderDialogs()
+    searchDialogs()
   }
   if (a === 'chat') await openChat(chats.find((c) => c.id === Number(id)))
   if (a === 'back') {
@@ -619,17 +652,7 @@ async function chatAction(a, id) {
     const m = msgs.find((x) => x.id === Number(id))
     modal.close()
     if (a === 'copy') {
-      if (navigator.clipboard) await navigator.clipboard.writeText(m.text)
-      else {
-        const tmp = document.createElement('textarea')
-        tmp.value = m.text
-        document.body.append(tmp)
-        tmp.select()
-        document.execCommand('copy')
-        tmp.remove()
-      }
-      toast('Скопировано')
-      return
+      return copyValue(m.text)
     }
     if (a === 'reply') mode = { reply: m.id, preview: m.text || m.media }
     else {

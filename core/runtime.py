@@ -27,7 +27,7 @@ class Runtime:
         except Exception as error:
             if future and not future.done():
                 future.cancel()
-            return json.dumps({"error": friendly(error)})
+            return json.dumps({"error": friendly(error), "retryAfter": self.client.retry_after()})
 
     def shutdown(self):
         async def shutdown():

@@ -7,7 +7,7 @@ import sys
 import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from telethon import errors, functions, types
@@ -436,3 +436,217 @@ async def test_bot_poll_and_reply():
     await client.send(dict(chat=120, text="reply", reply=323))
     assert client.rows[120][-1]["text"] == "reply" and client.rows[120][-1]["out"]
     await client.close()
+
+
+@run
+async def test_public_discovery_is_separate_and_deduplicated():
+    client = Client(Host())
+    await client.dispatch("boot", {})
+    await client.begin(dict(kind="demo"))
+    peer = types.PeerUser(110)
+    channel = types.Channel(
+        id=119,
+        title="Example",
+        photo=types.ChatPhotoEmpty(),
+        date=dt.datetime.now(),
+        broadcast=True,
+        username="example_news",
+    )
+    bot = types.User(id=110, first_name="Example", bot=True, username="example_bot")
+    client.tg = AsyncMock(
+        return_value=types.contacts.Found([peer], [peer, types.PeerChannel(119)], [channel], [bot])
+    )
+    assert not await client.dispatch("discover", dict(query="@ab"))
+    rows = await client.dispatch("discover", dict(query="Example"))
+    assert [r["id"] for r in rows] == [110, -1000000000119]
+    assert rows[0]["bot"] and rows[1]["kind"] == "channel"
+    assert await client.dispatch("discover", dict(query="@example")) == rows
+    assert client.tg.await_count == 1
+    assert 110 not in client.chats
+    assert (await client.dispatch("selectPeer", dict(chat=110)))["bot"]
+    assert client.organizer.entities[110] is bot
+
+
+@run
+async def test_buttons_use_original_bytes_and_expire_on_edit():
+    client = Client(Host())
+    await client.dispatch("boot", {})
+    await client.begin(dict(kind="demo"))
+    tg = client.tg = AsyncMock(
+        return_value=types.messages.BotCallbackAnswer(30, alert=True, message="Готово")
+    )
+    data = b"\x00\xffprivate"
+    btn = types.KeyboardInlineButton("Да", types.InlineButtonTypeCallback(data))
+    markup = types.ReplyInlineMarkup([types.KeyboardInlineButtonRow([btn])])
+    message = types.Message(
+        id=7,
+        peer_id=types.PeerUser(111),
+        date=dt.datetime.now(),
+        message="Выбрать?",
+        reply_markup=markup,
+    )
+    tg.get_messages.return_value = [message]
+    row = (await client.dispatch("messages", dict(chat=111)))["items"][0]
+    assert "private" not in json.dumps(row)
+    key = row["keyboard"]["rows"][0][0]["key"]
+    action = dict(chat=111, id=7, key=key)
+    assert (await client.dispatch("pressButton", action))["alert"]
+    request = tg.await_args.args[0]
+    assert isinstance(request, functions.messages.GetBotCallbackAnswerRequest)
+    assert request.msg_id == 7 and request.data == data
+    message.reply_markup = types.ReplyKeyboardMarkup(
+        [
+            types.KeyboardButtonRow(
+                [
+                    types.KeyboardButton("Готово", types.ButtonTypeDefault()),
+                    types.KeyboardButton("Телефон", types.ButtonTypeRequestPhone()),
+                ]
+            )
+        ],
+        single_use=True,
+    )
+    keys = client.peers.markup(111, message)
+    assert keys["single"]
+    with pytest.raises(Notice):
+        await client.dispatch("pressButton", action)
+    with pytest.raises(Notice):
+        await client.dispatch("pressButton", dict(action, key=keys["rows"][0][1]["key"]))
+    tg.send_message.assert_not_called()
+    tg.send_file.assert_not_called()
+    client.organizer.entities[111] = types.User(id=111, bot=True)
+    tg.get_me.return_value = types.User(id=131, first_name="Demo", phone="00000")
+    await client.dispatch(
+        "pressButton", dict(action, key=keys["rows"][0][1]["key"], sharePhone=True)
+    )
+    assert isinstance(tg.send_file.await_args.args[1], types.InputMediaContact)
+    await client.dispatch("pressButton", dict(action, key=keys["rows"][0][0]["key"]))
+    tg.send_message.assert_awaited_once_with(111, "Готово", parse_mode=None)
+    message.reply_markup = types.ReplyKeyboardHide()
+    assert client.peers.markup(111, message) == dict(hide=True)
+
+
+@run
+async def test_flood_wait_pauses_requests_without_blocking_poll():
+    client = Client(Host())
+    await client.dispatch("boot", {})
+    await client.begin(dict(kind="demo"))
+    tg = client.tg = AsyncMock()
+    tg.get_messages.side_effect = errors.FloodWaitError(request=None, capture=37)
+    with pytest.raises(errors.FloodWaitError):
+        await client.dispatch("messages", dict(chat=1))
+    assert 35 <= (await client.dispatch("poll", {}))["retryAfter"] <= 37
+    with pytest.raises(Notice):
+        await client.dispatch("messages", dict(chat=1))
+    tg.get_messages.assert_awaited_once()
+    client.retry_at = 0
+    tg.get_messages.side_effect = None
+    tg.get_messages.return_value = []
+    assert not (await client.dispatch("messages", dict(chat=1)))["items"]
+
+
+@run
+async def test_contact_full_data_privacy_and_cache():
+    client = Client(Host())
+    await client.dispatch("boot", {})
+    await client.begin(dict(kind="demo"))
+    user = types.User(id=112, first_name="Example", username="example_profile", phone="000000")
+    channel = types.Channel(
+        id=112,
+        title="Channel",
+        date=dt.datetime.now(),
+        photo=types.ChatPhotoEmpty(),
+        broadcast=True,
+        participants_count=20,
+    )
+    client.organizer.entities[112] = user
+    full = SimpleNamespace(
+        about="About",
+        personal_channel_id=112,
+        personal_channel_message=13,
+        birthday=types.Birthday(day=3, month=12),
+        common_chats_count=2,
+    )
+    client.tg = AsyncMock(
+        return_value=SimpleNamespace(users=[user], chats=[channel], full_user=full)
+    )
+    client.tg.get_messages.return_value = SimpleNamespace(raw_text="Last post")
+    info = await client.dispatch("contactInfo", dict(chat=112))
+    assert info["linked"]["preview"] == "Last post"
+    assert info["birthday"] == dict(day=3, month=12, year=None)
+    assert info["phone"] == "000000" and info["handles"] == ["example_profile"]
+    assert await client.dispatch("contactInfo", dict(chat=112)) == info
+    assert client.tg.await_count == 1
+    assert await client.dispatch("contactQr", dict(chat=112, handle="example_profile"))
+    client.prefs["streamer"] = True
+    assert await client.dispatch("contactInfo", dict(chat=112)) == {}
+    with pytest.raises(Notice):
+        await client.dispatch("contactQr", dict(chat=112, handle="example_profile"))
+    client.tg.return_value = SimpleNamespace(peer=types.PeerUser(112), users=[user], chats=[])
+    with patch("engine.PUBLIC", {}), patch("transport.page_preview", return_value=""):
+        results = await client.search(dict(name="@example_profile", external=True))
+    assert "phone" not in results[0]
+    assert [x["status"] for x in results[1:]] == ["link"] * 3
+    assert all(x["url"] in client.links for x in results)
+
+
+@run
+async def test_bot_retry_after():
+    import io
+
+    err = urllib.error.HTTPError(
+        "https://example.invalid", 429, "busy", {}, io.BytesIO(b'{"parameters":{"retry_after":43}}')
+    )
+    with (
+        patch.object(transport, "request", side_effect=err),
+        pytest.raises(transport.RetryLater) as error,
+    ):
+        await Bot("123456:" + "a" * 30).call("getUpdates")
+    assert error.value.seconds == 43
+
+
+@pytest.mark.parametrize("provider", list(transport.PAGES))
+def test_public_page_requires_matching_metadata(monkeypatch, provider):
+    url = "https://" + transport.PAGES[provider] + "/demo"
+    meta = '<meta property="og:title" content="Example"><meta property="og:image" content="photo"><meta property="og:type" content="profile">'
+    for page in ("", meta, meta + f'<link rel="canonical" href="{url}_other">'):
+        monkeypatch.setattr(transport, "page_preview", Mock(return_value=page))
+        assert transport.public_page(provider, "demo")["status"] == "link"
+    monkeypatch.setattr(
+        transport,
+        "page_preview",
+        Mock(return_value=meta + f'<meta property="og:url" content="{url}">'),
+    )
+    result = transport.public_page(provider, "demo")
+    assert result["status"] == "public" and result["url"] == url
+
+
+@run
+async def test_bot_and_channel_profile_fields():
+    client = Client(Host())
+    await client.dispatch("boot", {})
+    await client.begin(dict(kind="demo"))
+    bot = types.User(id=132, first_name="Example", bot=True, bot_active_users=39)
+    channel = types.Channel(
+        id=123,
+        title="Channel",
+        photo=types.ChatPhotoEmpty(),
+        date=dt.datetime.now(),
+        broadcast=True,
+    )
+    info = types.BotInfo(description="Demo", commands=[types.BotCommand("help", "Help")])
+    client.organizer.entities.update({132: bot, -1000000000123: channel})
+    client.tg = AsyncMock(
+        side_effect=[
+            SimpleNamespace(users=[bot], chats=[], full_user=SimpleNamespace(bot_info=info)),
+            SimpleNamespace(
+                users=[],
+                chats=[channel],
+                full_chat=SimpleNamespace(about="News", participants_count=42, admins_count=2),
+            ),
+        ]
+    )
+    user = await client.dispatch("contactInfo", dict(chat=132))
+    assert user["commands"] == [dict(command="/help", description="Help")] and user["monthly"] == 39
+    group = await client.dispatch("contactInfo", dict(chat=-1000000000123))
+    assert group["members"] == 42 and group["admins"] == 2 and group["about"] == "News"
+    assert isinstance(client.tg.await_args.args[0], functions.channels.GetFullChannelRequest)

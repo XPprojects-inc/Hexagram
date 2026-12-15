@@ -57,6 +57,16 @@ async function test() {
     await click('demo')
     await page.waitForSelector('.chat')
     await shot('mobile-chats')
+    await click('archiveVisibility')
+    await page.waitForSelector('#archiveRow', { state: 'hidden' })
+    await page.fill('#filter', 'Мастерская')
+    assert.equal(await page.locator('#dialogs .chat').count(), 0)
+    await page.fill('#filter', '')
+    await click('filters')
+    await click('folder', -1)
+    await click('archiveVisibility')
+    await click('folder', 0)
+    await page.waitForSelector('#archiveRow .archive')
     await page.locator('#dialogs .chat[data-id="8"]').click({ button: 'right' })
     await click('pinOrder')
     await click('movePin', 1)
@@ -183,8 +193,15 @@ async function test() {
     await page.fill('#text', '')
     await page.mouse.move(2, 2)
     await shot('chat')
-    await click('profile')
+    await click('contact')
     await page.waitForSelector('dialog .person')
+    await page.waitForSelector('dialog .linkedPeer')
+    await page.waitForSelector('dialog .peerField:has-text("18 мая")')
+    await shot('profile-052')
+    await click('peerQr')
+    await page.waitForSelector('dialog canvas.contactQr')
+    await page.locator('dialog [data-a=contact]').click()
+    await page.waitForSelector('dialog .linkedPeer')
     await click('secretStart')
     await page.waitForFunction(() =>
       document.querySelector('dialog .error')?.textContent.includes('личный аккаунт'),
@@ -210,6 +227,7 @@ async function test() {
     await click('close')
     await size(1180, 770)
     await page.mouse.move(2, 2)
+    await page.waitForSelector('#profile .linkedPeer')
     await shot('desktop-chats')
     await page.waitForSelector('#profile .person')
     await click('dial')
@@ -493,6 +511,76 @@ async function test() {
     await click('roomAction', 'joinVideo')
     await page.waitForSelector('dialog:has-text("Камера будет включена") #confirm')
     await click('close')
+    await page.evaluate(() => {
+      const base = call
+      window.searched = []
+      call = async (op, d = {}) => {
+        if (op === 'discover') {
+          window.searched.push(d.query)
+          return [{ id: 902, title: 'Бот расписания', bot: true, kind: 'private', handle: 'schedule_demo' }]
+        }
+        if (op === 'selectPeer')
+          return { id: 902, title: 'Бот расписания', bot: true, kind: 'private', handle: 'schedule_demo' }
+        if (op === 'messages' && d.chat === 902)
+          return {
+            items: [
+              {
+                id: 51,
+                date: 1700000000,
+                text: 'Что показать?',
+                keyboard: {
+                  inline: true,
+                  rows: [
+                    [
+                      { key: 'today', text: 'Сегодня' },
+                      { key: 'tomorrow', text: 'Завтра' },
+                    ],
+                  ],
+                },
+              },
+              {
+                id: 52,
+                date: 1700000001,
+                text: 'Доступные разделы',
+                keyboard: { rows: [[{ key: 'settings', text: 'Настройки' }]] },
+              },
+            ],
+          }
+        if (op === 'pressButton') return { alert: true, message: d.key }
+        if (op === 'read' && d.chat === 902) return
+        if (op === 'contactInfo' && d.chat === 902)
+          return { commands: [{ command: '/today', description: 'Показать расписание' }] }
+        return base(op, d)
+      }
+    })
+    await size(1180, 770)
+    await page.fill('#filter', 'распи')
+    await page.fill('#filter', 'расписание')
+    await page.waitForSelector('.remote')
+    assert.deepEqual(await page.evaluate(() => window.searched), ['расписание'])
+    await click('selectPeer', 902)
+    await page.waitForSelector('.inlineKeys button')
+    await page.waitForSelector('#botKeyboard button')
+    await click('telegramButton', '51:today')
+    await page.waitForSelector('dialog:has-text("today")')
+    await click('close')
+    await click('toggleKeys')
+    await page.waitForSelector('#botKeyboard', { state: 'hidden' })
+    await click('toggleKeys')
+    await click('telegramButton', '52:settings')
+    await page.waitForSelector('dialog:has-text("settings")')
+    await click('close')
+    assert.ok(
+      await page.evaluate(async () => {
+        const node = document.querySelector('.bubble')
+        await loadMessages(false, true)
+        return node === document.querySelector('.bubble')
+      }),
+    )
+    await click('contact')
+    await page.waitForSelector('dialog .peerCommand')
+    await page.locator('dialog .peerCommand').click()
+    assert.equal(await page.inputValue('#text'), '/today ')
     assert.deepEqual(errors, [])
     console.log('UI smoke passed')
   } finally {

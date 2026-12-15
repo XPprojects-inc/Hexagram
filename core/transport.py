@@ -4,12 +4,19 @@ import re
 import ssl
 import urllib.error
 import urllib.request
+from html.parser import HTMLParser
 
 import certifi
 
 
 class Notice(Exception):
     """Only these messages can be rendered verbatim."""
+
+
+class RetryLater(Notice):
+    def __init__(self, seconds):
+        self.seconds = max(1, int(seconds))
+        super().__init__(f"Telegram просит подождать {self.seconds} с.")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -59,7 +66,11 @@ class Bot:
             if ex.code == 409:
                 raise Notice("Обновления уже получает другой клиент или webhook.") from None
             if ex.code == 429:
-                raise Notice("Telegram временно ограничил запросы. Повторите позже.") from None
+                try:
+                    seconds = int(json.loads(ex.read(8192))["parameters"]["retry_after"])
+                except (ValueError, TypeError, KeyError, OSError):
+                    seconds = 30
+                raise RetryLater(seconds) from None
             raise Notice("Bot API отклонил запрос. Проверьте права бота и ID чата.") from None
         if not response.get("ok"):
             raise Notice("Bot API отклонил запрос.")
@@ -76,6 +87,59 @@ def username(value):
     if not match:
         raise Notice("Укажите один публичный @username или ссылку t.me/username.")
     return match[1]
+
+
+# Public pages may return a login screen or a generic landing page with HTTP 200.
+# Treat unverifiable pages as manual links, never as matches.
+PAGES = {"ВКонтакте": "vk.com", "Одноклассники": "ok.ru", "MAX": "max.ru"}
+
+
+class PageMetadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.meta = {}
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "meta" and values.get("content"):
+            self.meta[values.get("property")] = values["content"].strip()
+        if tag == "link" and values.get("rel") == "canonical":
+            self.meta["canonical"] = values.get("href")
+
+
+def page_preview(url):
+    context = ssl.create_default_context(cafile=certifi.where())
+    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=context))
+    req = urllib.request.Request(url, headers={"Accept": "text/html", "User-Agent": "Hexagram/0.5"})
+    with opener.open(req, timeout=7) as response:
+        if response.headers.get_content_type() != "text/html":
+            return ""
+        return response.read(192 * 1024).decode("utf-8", errors="replace").split("</head>", 1)[0]
+
+
+def public_page(provider, handle):
+    url = "https://" + PAGES[provider] + "/" + username(handle)
+    result = dict(source=provider, url=url, status="link")
+    parser = PageMetadata()
+    try:
+        parser.feed(page_preview(url))
+        meta = parser.meta
+        refs = [v for v in (meta.get("canonical"), meta.get("og:url")) if v]
+        if (
+            refs
+            and all(ref.rstrip("/").casefold() == url.casefold() for ref in refs)
+            and meta.get("og:title")
+            and meta.get("og:image")
+            and (
+                meta.get("og:type") in ("profile", "article", "group") or meta.get("og:description")
+            )
+        ):
+            result.update(status="public", title=meta["og:title"][:100])
+    except (OSError, ValueError, AssertionError):
+        pass
+    if provider == "Одноклассники" and result["status"] == "link":
+        result["url"] = "https://ok.ru/search?st.query=" + username(handle)
+    return result
 
 
 # Match provider-reported handles, not arbitrary 200 responses.

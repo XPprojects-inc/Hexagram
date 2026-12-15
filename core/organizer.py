@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from telethon import functions as f
 from telethon import types as t
-from telethon import utils
+from telethon import utils, errors
 from telethon.tl.custom import Dialog
 from transport import Notice
 
@@ -115,6 +115,10 @@ class Organizer:
             ),
             return_exceptions=True,
         )
+        for row in result:
+            if isinstance(row, (errors.FloodWaitError, errors.FloodPremiumWaitError)):
+                self.dirty = True
+                raise row
         self.warn = ""
         if hasattr(result[0], "filters"):
             self.filters = result[0].filters
@@ -157,6 +161,8 @@ class Organizer:
                             Dialog(self.tg, row, entities, messages.get((key, row.top_message)))
                         )
                 self.fetched.update(keys)
+            except (errors.FloodWaitError, errors.FloodPremiumWaitError):
+                raise
             except Exception:
                 self.warn = "Некоторые чаты папки пока не загружены."
                 break

@@ -45,6 +45,12 @@ def check(window):
             assert host.miniVisible()
         finally:
             host.closeMini()
+            # closeMini schedules a WinForms operation. Wait for disposal before driving the main view.
+            for _ in range(100):
+                if not host.miniVisible():
+                    break
+                time.sleep(0.05)
+            assert not host.miniVisible()
         window.evaluate_js("document.querySelector('[data-a=demo]').click()")
         for i in range(60):
             if window.evaluate_js("document.querySelectorAll('.chat').length") == 8:
