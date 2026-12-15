@@ -1,0 +1,17 @@
+from base_plugin import BasePlugin, HookResult, HookStrategy
+
+__id__ = "clean_spaces"
+__name__ = "Чистый текст"
+__description__ = "Убирает пробелы по краям и заменяет двойные пробелы в сообщениях."
+__version__ = "1.0"
+__author__ = "Hexagram"
+
+class CleanSpaces(BasePlugin):
+    def on_plugin_load(self):
+        self.add_on_send_message_hook(priority=5)
+
+    def on_send_message_hook(self, account, params):
+        if params.message:
+            params.message = params.message.strip().replace("  ", " ")
+            return HookResult(strategy=HookStrategy.MODIFY, params=params)
+        return HookResult()

@@ -1,0 +1,29 @@
+<svg viewBox="0 0 480 420" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <radialGradient id="halo"><stop stop-color="#536cff" stop-opacity=".55"/><stop offset="1" stop-color="#3260ff" stop-opacity="0"/></radialGradient>
+ <linearGradient id="shade" x2=".9" y2=".38"><stop stop-color="#304ab4"/><stop offset=".23" stop-color="#719bff"/><stop offset=".49" stop-color="#476dde"/><stop offset=".52" stop-color="#2438c4"/><stop offset=".87" stop-color="#4833ae"/><stop offset="1" stop-color="#9684ff"/></linearGradient>
+ <linearGradient id="surface" x1=".2" y1="0" x2=".84" y2="1"><stop stop-color="#b6ffff"/><stop offset=".27" stop-color="#50c5ff"/><stop offset=".65" stop-color="#4f79ff"/><stop offset=".94" stop-color="#825aff"/></linearGradient>
+ <linearGradient id="glass" x2=".2" y2=".9"><stop stop-color="#667aff" stop-opacity=".2"/><stop offset=".9" stop-color="#416fff" stop-opacity=".45"/><stop offset="1" stop-color="#807fff" stop-opacity=".6"/></linearGradient>
+ <linearGradient id="rim"><stop stop-color="#86fbff"/><stop offset=".33" stop-color="#acddff"/><stop offset=".8" stop-color="#817fff"/><stop offset="1" stop-color="#d0bbff"/></linearGradient>
+ <linearGradient id="ice" x2=".2" y2="1"><stop stop-color="white"/><stop offset=".65" stop-color="#edfbff"/><stop offset="1" stop-color="#b6e3ff"/></linearGradient>
+ <path id="tile" d="M227 53Q240 48 253 53L365 105Q376 111 376 122V198Q376 209 365 215L253 267Q240 273 227 267L115 215Q104 209 104 198V122Q104 111 115 105Z"/>
+ <path id="depth" d="M104 198Q104 209 115 215L227 267Q240 273 253 267L365 215Q376 209 376 198V217Q376 228 365 234L253 286Q240 292 227 286L115 234Q104 228 104 217Z"/>
+ <g id="sheet"><use href="#depth" fill="url(#shade)" opacity=".55" stroke="url(#rim)"/><use href="#tile" fill="url(#glass)" stroke="url(#rim)" stroke-width="1.5"/></g>
+ <path id="h" d="M170 125L203 110L203 162L275 129V91L308 107V195L275 211V160L203 193V230L170 214Z"/>
+ <path id="spark" d="M0 -9L2 -2L9 0L2 2L0 9L-2 2L-9 0L-2 -2Z"/>
+</defs>
+<ellipse fill="url(#halo)" cx="240" cy="227" rx="240" ry="192"/>
+<g fill="none" stroke="#688cef" stroke-width=".8" opacity=".34">
+<ellipse transform="rotate(-28 240 214)" cx="240" cy="214" rx="253" ry="102" stroke-dasharray="4 5"/>
+<ellipse transform="rotate(28 240 214)" cx="240" cy="214" rx="249" ry="98"/>
+<use href="#tile" transform="translate(-65 -26) scale(1.27 1.49)" stroke-dasharray="3 7"/>
+</g>
+<g fill="#89cfff"><use href="#spark" x="83" y="115"/><use href="#spark" x="416" y="251"/><circle cx="66" cy="255" r="3"/><circle cx="384" cy="68" r="3"/><circle cx="168" cy="358" r="2"/><circle cx="437" cy="205" r="1.6"/></g>
+<g transform="translate(0 10)">
+<use href="#sheet" y="82" opacity=".6"/><use href="#sheet" y="41"/>
+<use href="#depth" fill="url(#shade)" stroke="url(#rim)"/>
+<use href="#tile" fill="url(#surface)" stroke="url(#rim)" stroke-width="2"/>
+<path d="M107 197V122Q107 112 118 107L227 56Q240 51 252 56L354 104L115 210Q107 205 107 197" fill="white" opacity=".12"/>
+<use href="#h" y="8" fill="#2432b7" opacity=".48"/><use href="#h" fill="url(#ice)" stroke="white" stroke-width="1.8"/>
+<use href="#spark" fill="white" x="338" y="93"/>
+</g></svg>

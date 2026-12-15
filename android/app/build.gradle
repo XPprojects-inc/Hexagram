@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+android {
+    namespace 'app.hexagram'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.hexagram'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+    }
+    sourceSets.main.assets.srcDir '../../web'
+    buildTypes {
+        local {
+            debuggable false
+            signingConfig signingConfigs.debug
+        }
+        release {
+            if (System.getenv("HEXAGRAM_KEYSTORE")) {
+                signingConfigs.create('distribution') {
+                    storeFile file(System.getenv("HEXAGRAM_KEYSTORE"))
+                    storePassword System.getenv("HEXAGRAM_STORE_PASSWORD")
+                    keyAlias System.getenv("HEXAGRAM_ALIAS")
+                    keyPassword System.getenv("HEXAGRAM_KEY_PASSWORD")
+                }
+                signingConfig signingConfigs.distribution
+            }
+        }
+    }
+}
+chaquopy {
+    defaultConfig {
+        version = '3.11'
+        if (System.getenv("PY311")) buildPython System.getenv("PY311")
+        pip {
+            options '--find-links', rootProject.file('build/wheels').absolutePath
+            install '-r', '../../core/requirements.txt'
+        }
+    }
+    sourceSets.main.srcDir '../../core'
+}

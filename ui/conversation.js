@@ -1,0 +1,504 @@
+function clock(time) {
+  const options = { hour: '2-digit', minute: '2-digit' }
+  if (me.prefs.clockSeconds) options.second = '2-digit'
+  return new Date(time * 1000).toLocaleTimeString('ru', options)
+}
+function day(t) {
+  const d = new Date(t * 1000)
+  return d.toDateString() === new Date().toDateString()
+    ? 'Сегодня'
+    : d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+function chatLayout() {
+  $('#main').innerHTML = `<div class="columns ${chat ? 'opened' : ''}">
+ <aside><div class="bar"><h2>Чаты</h2>${btn('refresh', 'refresh-cw', 'Обновить')}${btn('new', 'square-pen', 'Новый диалог')}</div>
+ <div class="search">${ico('search', 18)}<input placeholder="Найти чат" aria-label="Найти чат" id="filter"></div>
+ <div class="kinds">${[
+   ['', 'Все'],
+   ['unread', 'Новые'],
+   ['private', 'Личные'],
+   ['group', 'Группы'],
+   ['channel', 'Каналы'],
+ ]
+   .map(([id, name]) => tab(id, '', name, dialogKind, 'kind'))
+   .join('')}</div>
+ <div id="dialogs"></div></aside>
+ <article id="conversation"></article></div>`
+  $('#filter').oninput = renderDialogs
+  renderDialogs()
+  renderChat()
+}
+async function refreshDialogs(add = false) {
+  const key = me.active
+  const response = await call('dialogs', { more: add })
+  if (key !== me?.active) return
+  chats = response.items
+  more = response.more
+  renderDialogs()
+}
+function renderDialogs() {
+  if (!$('#dialogs')) return
+  const q = $('#filter').value.toLowerCase()
+  const items = chats.filter(
+    (c) =>
+      c.title.toLowerCase().includes(q) &&
+      (!dialogKind ||
+        (dialogKind === 'unread'
+          ? c.unread
+          : c.kind === dialogKind || (dialogKind === 'group' && c.kind === 'supergroup'))),
+  )
+  $('#dialogs').innerHTML =
+    items
+      .map(
+        (c) => `<button class="chat ${chat?.id === c.id ? 'current' : ''}" data-a="chat" data-id="${c.id}">
+ ${avatar(c.title, c.id)}<span class="grow">
+ <span class="row"><strong class="cut">${e(c.title)}</strong>${me.prefs.muted.includes(c.id) || c.serverMuted ? ico('bell-off', 14) : ''}<small>${c.date ? (day(c.date) === 'Сегодня' ? clock(c.date) : new Date(c.date * 1000).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' })) : ''}</small></span>
+ <span class="row"><span class="cut preview">${e(c.preview || 'Нет сообщений')}</span>${c.unread ? `<b class="badge">${Number(c.unread)}</b>` : ''}</span>
+ </span></button>`,
+      )
+      .join('') +
+    (more ? btn('more', '', 'Загрузить ещё', 'flat center') : '') +
+    (!items.length
+      ? empty(
+          'messages-square',
+          q ? 'Ничего не найдено' : me.kind === 'bot' ? 'Ожидаем сообщения боту' : 'Пока нет чатов',
+          me.kind === 'bot' ? 'В списке появятся новые диалоги.' : '',
+        )
+      : '')
+}
+async function openChat(item) {
+  if (chat && $('#text')) drafts[chat.id] = $('#text').value
+  chat = item
+  query = ''
+  msgs = []
+  mode = {}
+  offset = 0
+  files = null
+  scheduled = null
+  silent = false
+  if (page !== 'chats') renderShell('chats')
+  else {
+    $('.columns').classList.add('opened')
+    renderDialogs()
+    renderChat()
+  }
+  await loadMessages()
+  if (window.innerWidth >= 760) $('#text')?.focus()
+}
+function renderChat() {
+  const c = chat
+  if (!c) {
+    $('#conversation').innerHTML =
+      `<div class="welcome">${assets.mark}<h2>Hexagram</h2><p>Выберите чат или найдите собеседника</p>${btn('new', 'square-pen', 'Новый диалог', 'soft')}</div>`
+    return
+  }
+  const muted = me.prefs.muted.includes(c.id)
+  $('#conversation').innerHTML =
+    `<div class="chatHead">${btn('back', 'arrow-left', 'К списку', 'icon mobile')}
+ ${avatar(c.title, c.id)}<div class="grow"><h3 class="cut">${e(c.title)}</h3><span class="sub">${me.prefs.streamer ? 'Telegram' : `ID ${c.id}`}${muted ? ' · без звука' : ''}</span></div>
+ ${btn('find', 'search', 'Найти в чате')}${btn('details', 'ellipsis-vertical', 'Действия чата')}</div>
+ <form hidden id="find"><input name="q" value="${e(query)}" placeholder="Поиск по сообщениям" aria-label="Поиск по сообщениям"><button class="icon" aria-label="Искать">${ico('search')}</button>${btn('endFind', 'x', 'Закрыть поиск')}</form>
+ <div id="stream"></div>
+ <div class="composerBox"><div id="mode"></div><div id="calculation"></div>
+ <form id="composer">
+ ${me.kind === 'user' ? btn('attach', 'paperclip', 'Прикрепить файл') + '<input type="file" id="upload" hidden>' : ''}
+ <textarea id="text" placeholder="Сообщение" aria-label="Сообщение" maxlength="4096" rows="1">${e(drafts[c.id] || '')}</textarea>
+ <span id="counter"></span>
+ ${btn('options', 'clock-3', 'Параметры отправки')}
+ <button class="send" aria-label="Отправить">${ico('send-horizontal', 22)}</button>
+ </form></div>`
+  let lastAction = 0
+  $('#text').oninput = () => {
+    resizeInput()
+    if (me.kind === 'user' && Date.now() - lastAction > 5000 && !mode.edit) {
+      lastAction = Date.now()
+      call('typing', { chat: c.id }).catch(() => {})
+    }
+  }
+  $('#text').onkeydown = (ev) => {
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && innerWidth >= 760) {
+      ev.preventDefault()
+      $('#composer').requestSubmit()
+    }
+  }
+  updateMode()
+  resizeInput()
+  drawMessages()
+}
+// Parse only arithmetic. Never run the user's text as JavaScript.
+function calculate(input) {
+  if (input.length > 140 || !input.startsWith('=') || !/^[\d\s.,+*/()-]+$/.test(input.slice(1))) return
+  const tokens =
+    input
+      .slice(1)
+      .replaceAll(',', '.')
+      .match(/\d+\.?\d*|\.\d+|[^\s]/g) || []
+  let i = 0
+  function term() {
+    const t = tokens[i++]
+    if (t === '-') return -term()
+    if (t === '+') return term()
+    if (t === '(') {
+      const n = sum()
+      return tokens[i++] === ')' ? n : NaN
+    }
+    return Number(t)
+  }
+  function product() {
+    let n = term()
+    while (tokens[i] === '*' || tokens[i] === '/') n = tokens[i++] === '*' ? n * term() : n / term()
+    return n
+  }
+  function sum() {
+    let n = product()
+    while (tokens[i] === '+' || tokens[i] === '-') n = tokens[i++] === '+' ? n + product() : n - product()
+    return n
+  }
+  const result = sum()
+  if (i === tokens.length && Number.isFinite(result)) return Number(result.toPrecision(14))
+}
+function resizeInput() {
+  const box = $('#text')
+  box.style.height = 'auto'
+  box.style.height = Math.min(145, box.scrollHeight) + 'px'
+  $('#counter').textContent = box.value.length || ''
+  const value = calculate(box.value)
+  $('#calculation').innerHTML =
+    value === undefined ? '' : btn('calculate', 'check', 'Вставить результат · ' + value, 'flat', value)
+  if (!mode.edit) drafts[chat.id] = box.value
+}
+function updateMode() {
+  const bits = [
+    mode.edit ? 'Редактирование' : mode.reply ? 'Ответ · ' + mode.preview : '',
+    files?.name,
+    silent ? 'Без звука' : '',
+    scheduled ? new Date(scheduled * 1000).toLocaleString('ru') : '',
+  ].filter(Boolean)
+  $('#mode').innerHTML = bits.length
+    ? `<span class="cut">${e(bits.join(' · '))}</span>${btn('reset', 'x', 'Сбросить')}`
+    : ''
+}
+async function loadMessages(older = false, update = false) {
+  if (!chat || !$('#stream')) return
+  const id = chat.id,
+    version = ++focusVersion
+  if (!older && !update) $('#stream').innerHTML = '<div class="spinner"></div>'
+  try {
+    const result = await call('messages', { chat: id, offset: older ? offset : 0, query })
+    if (chat?.id !== id || version !== focusVersion || !$('#stream')) return
+    const area = $('#stream'),
+      dist = area.scrollHeight - area.scrollTop
+    const end = dist <= area.clientHeight + 110
+    if (update && msgs.length >= 50 && result.items.length) {
+      const first = result.items[0].id
+      msgs = [...msgs.filter((m) => m.id < first), ...result.items]
+    } else {
+      msgs = older ? [...result.items, ...msgs] : result.items
+      offset = result.offset
+    }
+    drawMessages()
+    if (older) area.scrollTop = area.scrollHeight - dist
+    else if (update && !end) area.scrollTop = Math.max(0, area.scrollHeight - dist)
+    if (!older && !query && msgs.length && !document.hidden && (!update || end)) {
+      await call('read', { chat: id, id: msgs.at(-1).id })
+      const c = chats.find((c) => c.id === id)
+      if (c) c.unread = 0
+      renderDialogs()
+    }
+  } catch (err) {
+    if ($('#stream') && chat?.id === id && !update)
+      $('#stream').innerHTML =
+        empty('circle-alert', err.message) + btn('refresh', '', 'Повторить', 'flat center')
+    else throw err
+  }
+}
+function drawMessages() {
+  const stream = $('#stream')
+  let date = ''
+  stream.innerHTML =
+    (offset ? btn('older', 'history', 'Ранее', 'soft center') : '') +
+    msgs
+      .map((m) => {
+        const label = day(m.date),
+          dd = label !== date ? `<div class="date">${label}</div>` : ''
+        date = label
+        const ref = m.reply ? msgs.find((x) => x.id === m.reply)?.text || 'Сообщение №' + m.reply : ''
+        return (
+          dd +
+          `<div class="message ${m.out ? 'out' : ''}">
+   <div class="bubble" data-a="message" data-id="${m.id}" tabindex="0" role="button" aria-label="Действия сообщения">
+    ${chat.kind !== 'private' && !m.out ? `<strong>${e(m.sender)}</strong>` : ''}
+    ${ref ? `<div class="quote cut">${e(ref)}</div>` : ''}
+    ${m.media ? `<div class="media">${ico(m.photo ? 'image' : 'file-text', 18)}${e(m.media)}</div>` : ''}
+    <span class="body">${e(m.text)}</span>
+    <time>${m.edited ? 'изм. ' : ''}${clock(m.date)} ${m.out ? ico('check', 15) : ''}</time>
+    ${m.reactions?.length ? `<div class="reactions">${e(m.reactions.join('  '))}</div>` : ''}</div></div>`
+        )
+      })
+      .join('') +
+    (!msgs.length ? empty('messages-square', query ? 'Ничего не найдено' : 'Нет сообщений', '') : '')
+  stream.scrollTop = stream.scrollHeight
+  stream.querySelectorAll('.bubble').forEach((el) => {
+    el.onkeydown = (ev) => {
+      if (ev.key === 'Enter') el.click()
+    }
+  })
+}
+async function attach(file) {
+  if (!file) return
+  if (file.size > 8 * 1024 ** 2) throw Error('Максимальный размер файла — 8 МБ.')
+  const target = chat
+  const data = await new Promise((ok, fail) => {
+    const reader = new FileReader()
+    reader.onload = () => ok(reader.result)
+    reader.onerror = () => fail(Error('Не удалось прочитать файл.'))
+    reader.readAsDataURL(file)
+  })
+  if (chat !== target) return
+  files = { name: file.name, bytes: data.split(',')[1] }
+  updateMode()
+}
+async function send() {
+  const target = chat
+  const text = $('#text').value
+  if (!text.trim() && !files) return
+  await call('send', {
+    chat: target.id,
+    text,
+    reply: mode.reply,
+    edit: mode.edit,
+    file: files,
+    schedule: scheduled,
+    silent,
+  })
+  if (scheduled) toast('Отправка запланирована')
+  drafts[target.id] = ''
+  if (chat === target && $('#text')) {
+    if ($('#text').value === text) $('#text').value = ''
+    mode = {}
+    files = null
+    silent = false
+    scheduled = null
+    query = ''
+    $('#find').hidden = true
+    updateMode()
+    resizeInput()
+    await loadMessages()
+  }
+  await refreshDialogs()
+}
+async function chatAction(a, id) {
+  if (a === 'calculate') {
+    $('#text').value = id
+    resizeInput()
+    $('#text').focus()
+  }
+  if (a === 'new') {
+    if (me.kind === 'bot') {
+      popup(
+        'Написать от бота',
+        `<p>Укажите числовой ID чата, где бот может отправлять сообщения.</p><input id="botId" placeholder="ID чата">${btn('botChat', 'arrow-right', 'Открыть', 'primary')}`,
+      )
+    } else renderShell('search')
+  }
+  if (a === 'botChat') {
+    const value = $('#botId').value.trim()
+    if (!/^-?\d{1,16}$/.test(value) || !Number.isSafeInteger(Number(value))) throw Error('Проверьте ID чата.')
+    modal.close()
+    await openChat({ id: Number(value), title: value, kind: 'private' })
+  }
+  if (a === 'refresh') {
+    await refreshDialogs()
+    if (chat) await loadMessages()
+  }
+  if (a === 'more') await refreshDialogs(true)
+  if (a === 'kind') {
+    dialogKind = id
+    document
+      .querySelectorAll('.kinds button')
+      .forEach((x) => x.classList.toggle('selected', x.dataset.id === id))
+    renderDialogs()
+  }
+  if (a === 'chat') await openChat(chats.find((c) => c.id === Number(id)))
+  if (a === 'back') {
+    chat = null
+    chatLayout()
+  }
+  if (a === 'older') await loadMessages(true)
+  if (a === 'attach') {
+    if (mode.edit) throw Error('Завершите редактирование.')
+    $('#upload').click()
+  }
+  if (a === 'find') {
+    $('#find').hidden = false
+    $('#find input').focus()
+  }
+  if (a === 'endFind') {
+    $('#find').hidden = true
+    query = ''
+    await loadMessages()
+  }
+  if (a === 'reset') {
+    if (mode.edit) $('#text').value = drafts[chat.id] || ''
+    files = null
+    mode = {}
+    silent = false
+    scheduled = null
+    updateMode()
+    resizeInput()
+  }
+  if (a === 'details') {
+    const muted = me.prefs.muted.includes(chat.id)
+    popup(
+      chat.title,
+      btn(
+        'mute',
+        muted ? 'bell' : 'bell-off',
+        muted ? 'Включить уведомления' : 'Отключить в Hexagram',
+        'flat',
+      ) +
+        (me.prefs.history ? btn('journal', 'history', 'Правки и удаления', 'flat') : '') +
+        btn('refreshClose', 'refresh-cw', 'Обновить', 'flat'),
+    )
+  }
+  if (a === 'refreshClose') {
+    modal.close()
+    await loadMessages()
+  }
+  if (a === 'mute') {
+    await pref('muted', chat.id)
+    modal.close()
+    renderChat()
+    renderDialogs()
+  }
+  if (a === 'journal') {
+    const rows = await call('journal', { chat: chat.id })
+    popup(
+      'История изменений',
+      rows.length
+        ? rows
+            .map(
+              (r) =>
+                `<div class="log"><small>${day(r.date)} · ${clock(r.date)} · ${r.removed ? 'удалено' : 'изменено'}</small><p>${[...r.previous, r.text].map(e).join('<br>↓<br>')}</p></div>`,
+            )
+            .join('')
+        : empty('history', 'Нет записей'),
+    )
+  }
+  if (a === 'options')
+    popup(
+      'Отправка',
+      btn('silent', 'bell-off', silent ? 'Включить звук' : 'Отправить без звука', 'flat') +
+        (me.kind === 'user' && !mode.edit
+          ? `<form id="time">${field('time', 'Отправить позже', '', 'datetime-local', 'required')}<button class="primary">Запланировать</button></form>`
+          : ''),
+    )
+  if (a === 'silent') {
+    silent = !silent
+    modal.close()
+    updateMode()
+  }
+  if (a === 'message') {
+    const m = msgs.find((x) => x.id === Number(id))
+    popup(
+      'Сообщение',
+      `<div class="emoji">${['👍', '❤️', '🔥', '👏', ''].map((x) => btn('reaction', '', x || '×', 'flat', x)).join('')}</div>` +
+        (m.photo ? btn('photo', 'image', 'Показать фото', 'flat', id) : '') +
+        btn('reply', 'reply', 'Ответить', 'flat', id) +
+        (m.restricted ? '' : btn('copy', 'copy', 'Копировать', 'flat', id)) +
+        (me.kind === 'user' && !m.restricted
+          ? btn('forward', 'send-horizontal', 'Переслать', 'flat', id) +
+            (m.text ? btn('translate', 'earth', 'Перевести через Telegram', 'flat', id) : '')
+          : '') +
+        (m.out
+          ? btn('edit', 'pen-line', 'Изменить', 'flat', id) +
+            btn('delete', 'trash-2', 'Удалить', 'flat danger', id)
+          : ''),
+    )
+    modal.dataset.message = id
+  }
+  if (a === 'translate')
+    popup(
+      'Язык перевода',
+      [
+        ['ru', 'Русский'],
+        ['en', 'Английский'],
+        ['de', 'Немецкий'],
+        ['fr', 'Французский'],
+        ['es', 'Испанский'],
+        ['zh', 'Китайский'],
+      ]
+        .map(([code, name]) => btn('language', '', name, 'flat', code))
+        .join(''),
+    )
+  if (a === 'language') {
+    const result = await call('translate', { chat: chat.id, id: Number(modal.dataset.message), lang: id })
+    popup('Перевод', `<p class="body">${e(result)}</p>`)
+  }
+  if (a === 'forward') {
+    popup(
+      'Куда переслать?',
+      btn('target', 'bookmark', 'Избранное', 'flat', 'me') +
+        chats
+          .filter((c) => c.id !== 777000)
+          .map((c) => btn('target', 'messages-square', c.title, 'flat', c.id))
+          .join(''),
+    )
+  }
+  if (a === 'target') {
+    const mid = Number(modal.dataset.message)
+    const dest = id === 'me' ? 'Избранное' : chats.find((c) => c.id === Number(id)).title
+    confirmAction('Переслать сообщение?', dest, 'Переслать', async () => {
+      await call('forward', { chat: chat.id, id: mid, target: id })
+      toast('Переслано')
+    })
+  }
+  if (a === 'photo') {
+    const img = await call('photo', { chat: chat.id, id: Number(id) })
+    popup('Фото', `<img width="100%" alt="Фото" src="data:image/jpeg;base64,${img}">`)
+  }
+  if (a === 'reaction') {
+    await call('react', { chat: chat.id, id: Number(modal.dataset.message), emoji: id })
+    modal.close()
+    await loadMessages()
+  }
+  if (a === 'delete')
+    confirmAction(
+      'Удалить сообщение?',
+      'Это действие нельзя отменить. Сообщение будет удалено для всех.',
+      'Удалить',
+      async () => {
+        await call('delete', { chat: chat.id, id: Number(id) })
+        await loadMessages()
+        await refreshDialogs()
+      },
+    )
+  if (['reply', 'edit', 'copy'].includes(a)) {
+    const m = msgs.find((x) => x.id === Number(id))
+    modal.close()
+    if (a === 'copy') {
+      if (navigator.clipboard) await navigator.clipboard.writeText(m.text)
+      else {
+        const tmp = document.createElement('textarea')
+        tmp.value = m.text
+        document.body.append(tmp)
+        tmp.select()
+        document.execCommand('copy')
+        tmp.remove()
+      }
+      toast('Скопировано')
+      return
+    }
+    if (a === 'reply') mode = { reply: m.id, preview: m.text || m.media }
+    else {
+      mode = { edit: m.id }
+      $('#text').value = m.text
+      files = null
+      scheduled = null
+      silent = false
+    }
+    updateMode()
+    resizeInput()
+    $('#text').focus()
+  }
+}
