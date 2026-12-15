@@ -37,18 +37,19 @@ if ($Target -eq 'test') {
     Assert-HexagramStep 'Windows host tests'
 }
 if ($Target -in 'windows','both') {
-    & $python -m PyInstaller --noconfirm --distpath 'dist/0.3.0' --windowed --onedir --name Hexagram --paths core --icon ui/hexagram.ico --add-data 'web/index.html;web' --add-data 'ui/hexagram.ico;ui' --hidden-import win32timezone desktop.py
+    & $python -m PyInstaller --noconfirm --distpath 'dist/0.4.0' --windowed --onedir --name Hexagram --paths core --icon ui/hexagram.ico --add-data 'web/index.html;web' --add-data 'ui/hexagram.ico;ui' --hidden-import win32timezone desktop.py
     Assert-HexagramStep 'Windows bundle'
-    Copy-Item -LiteralPath 'web/THIRD_PARTY.txt','README.md' -Destination 'dist/0.3.0/Hexagram' -Force
-    Compress-Archive -Path 'dist/0.3.0/Hexagram' -DestinationPath 'dist/Hexagram-Windows-x64.zip' -Force
+    Copy-Item -LiteralPath 'web/THIRD_PARTY.txt','README.md' -Destination 'dist/0.4.0/Hexagram' -Force
+    Compress-Archive -Path 'dist/0.4.0/Hexagram' -DestinationPath 'dist/Hexagram-Windows-x64.zip' -Force
 }
 if ($Target -in 'android','both') {
     & $python -m pip wheel --no-deps pyaes==1.6.1 -w android/build/wheels
     Assert-HexagramStep 'Android wheels'
     Push-Location android
     try {
-        .\gradlew.bat :app:assembleLocal --console plain
+        .\gradlew.bat :app:assembleLocal :app:assemblePortable --console plain
         Assert-HexagramStep 'Android bundle'
     } finally { Pop-Location }
+    Copy-Item -LiteralPath 'android/app/build/outputs/apk/portable/app-portable.apk' -Destination 'dist/Hexagram-Android-portable.apk' -Force
     Copy-Item -LiteralPath 'android/app/build/outputs/apk/local/app-local.apk' -Destination 'dist/Hexagram-Android.apk' -Force
 }
