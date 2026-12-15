@@ -1,6 +1,20 @@
-# Hexagram 0.4.0
+# Hexagram Beta 0.5.0
 
 Экспериментальный неофициальный клиент Telegram для Windows x64 и Android. На обеих платформах используется общее ядро на Python 3.11. Для личного аккаунта оно подключается через Telethon и MTProto, для бота — через Bot API. Собственного сервера Hexagram нет.
+
+[Скачать Beta 0.5.0](https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.5.0) · [Windows x64](https://github.com/XPprojects-inc/Hexagram/releases/download/v0.5.0/Hexagram-Windows-x64.zip) · [Android](https://github.com/XPprojects-inc/Hexagram/releases/download/v0.5.0/Hexagram-Android-portable.apk) · [Все версии](https://github.com/XPprojects-inc/Hexagram/releases)
+
+![Переписка в Glass, отправка сообщения и смена стиля](docs/gallery/0.5.0.gif)
+
+## Glass + MD3E в Beta 0.5.0
+
+Откройте **Настройки → Стили и интерфейс → Glass + MD3E**. Обои продолжаются под списком чатов и профилем. Размытие, плотность панелей и сообщений, скругление и обводку можно менять по отдельности. У аватаров теперь девять форм и необязательное вращение контура.
+
+| Широкое окно | Android |
+| --- | --- |
+| ![Переписка и профиль](docs/gallery/0.5.0-desktop.jpg) | <img src="docs/gallery/0.5.0-android.jpg" width="190" alt="Переписка на узком экране"> |
+
+В галерее показан деморежим. [Светлая тема, настройки и сравнение с MawGram](docs/GLASS.md).
 
 ## Первый запуск
 
@@ -132,7 +146,7 @@
 .\build.ps1 -Target both -SkipSetup
 ```
 
-Первый запуск создаёт .venv и устанавливает зависимости. Для сборки одной платформы можно использовать `-Target windows` или `-Target android` без `-SkipSetup`. Выходные файлы находятся в `dist`. Новая сборка Windows находится в `dist/0.4.0/Hexagram`. Перед её запуском закройте более раннюю версию. Не запускайте пересборку поверх работающего EXE. Для собственной release-подписи Gradle поддерживает переменные HEXAGRAM_KEYSTORE, HEXAGRAM_STORE_PASSWORD, HEXAGRAM_ALIAS и HEXAGRAM_KEY_PASSWORD. Секреты не добавляйте в Git.
+Первый запуск создаёт .venv и устанавливает зависимости. Для сборки одной платформы можно использовать `-Target windows` или `-Target android` без `-SkipSetup`. Выходные файлы находятся в `dist`. Новая сборка Windows находится в `dist/0.5.0/Hexagram`. Перед её запуском закройте более раннюю версию. Не запускайте пересборку поверх работающего EXE. Для собственной release-подписи Gradle поддерживает переменные HEXAGRAM_KEYSTORE, HEXAGRAM_STORE_PASSWORD, HEXAGRAM_ALIAS и HEXAGRAM_KEY_PASSWORD. Секреты не добавляйте в Git.
 
 Дополнительная локальная настройка выполняется через `tools/provision.ps1` под PowerShell 7. При наличии `%LOCALAPPDATA%/Hexagram/appkeys.dpapi` скрипт обновляет зашифрованный ресурс варианта local. Иначе он принимает две строки из стандартного ввода с API ID и Hash. Оба файла исключены из Git. Проект собирается без этих параметров с ручным вводом при входе.
 
@@ -140,7 +154,16 @@
 
 ## Версии и передача проекта
 
-- Тег `v0.3.0` фиксирует начальное состояние. Версия `v0.4.0` добавляет указанные выше возможности. История работы доступна в Git.
+| Релиз | Изменения | Деморежим |
+| --- | --- | --- |
+| [Beta 0.5.0](https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.5.0) | Glass с общими обоями, независимыми настройками панелей и сообщений, формы аватаров | [GIF](docs/gallery/0.5.0.gif) |
+| [Beta 0.4.0](https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.4.0) | Видео, групповые звонки, истории, мини-приложения и управление сообществами | [GIF](docs/gallery/0.4.0.gif) |
+| [Beta 0.3.0](https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.3.0) | Архив, папки, голосовые сообщения, стикеры, профиль и темы | [GIF](docs/gallery/0.3.0.gif) |
+| [Beta 0.2.0](https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.2.0) | Режим призрака, аудиозвонки и экспериментальные секретные чаты | [GIF](docs/gallery/0.2.0.gif) |
+| [Beta 0.1.0](https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.1.0) | Вход, чаты, плагины и антибомбер | [GIF](docs/gallery/0.1.0.gif) |
+
+Теги `v0.1.0` и `v0.2.0` восстановлены из архивов исходников в отдельной истории. История основной ветки начинается с `v0.3.0`.
+
 - Для проверки запустите `./build.ps1 -Target test`. Тест записи использует искусственные камеру и микрофон Chrome. Для проверки JNI без сети используйте Android Instrumentation в `android/app/src/androidTest`.
-- В чистой рабочей копии после сборки выполните `.venv/Scripts/python tools/report.py`, затем `.venv/Scripts/python tools/package_release.py`. Для GitHub предназначены файлы из `dist/v0.4.0`. Обычный каталог `dist` может содержать персональный APK.
+- В чистой рабочей копии после сборки выполните `.venv/Scripts/python tools/report.py`, затем `.venv/Scripts/python tools/package_release.py`. Для GitHub предназначены файлы из `dist/v0.5.0`. Обычный каталог `dist` может содержать персональный APK.
 - Не переносите параметры API, файл сессий, локальные ключи подписи и коды настройки в Git. У нового разработчика должны быть свои ключи и тестовый аккаунт.

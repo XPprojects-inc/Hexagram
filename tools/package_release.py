@@ -54,6 +54,9 @@ def main():
             "UI mismatch",
         )
         check(win.read("Hexagram/README.md") == Path("README.md").read_bytes(), "Rebuild Windows")
+        for asset in [Path("ui/rain.webp"), *Path("docs").rglob("*")]:
+            if asset.is_file():
+                check(win.read(f"Hexagram/{asset.as_posix()}") == asset.read_bytes(), f"Stale {asset}")
         check(
             win.read("Hexagram/Hexagram.exe")
             == (dist / version / "Hexagram/Hexagram.exe").read_bytes(),
