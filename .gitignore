@@ -20,3 +20,5 @@ web/
 ui/hexagram.ico
 android/app/src/local/assets/telegram.hga
 *.dpapi
+hexagram_config.dll
+libhexagram_config.so

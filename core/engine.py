@@ -7,6 +7,7 @@ import re
 import time
 
 import qrcode
+from app_keys import decode_app_keys
 from community import manage
 from social import Social
 from telethon import TelegramClient, errors, events, functions, types, utils
@@ -157,7 +158,7 @@ class Client:
             data["apiHash"],
             device_model="Hexagram",
             system_version=str(self.host.platform()),
-            app_version="0.5.0",
+            app_version="0.5.1",
             lang_code="ru",
             system_lang_code="ru",
             flood_sleep_threshold=0,
@@ -168,12 +169,16 @@ class Client:
 
     def provision(self):
         value = str(getattr(self.host, "provisioning", lambda: "")())
-        return value if value in ("windows", "android") else ""
+        return value if value in ("windows", "android", "bundled") else ""
 
     def credentials(self, pin=""):
+        bundled = self.provision() == "bundled"
         try:
-            return json.loads(str(self.host.credentials(pin)))
+            config = str(self.host.credentials(pin))
+            return decode_app_keys(config) if bundled else json.loads(config)
         except Exception:
+            if bundled:
+                raise Notice("Не удалось загрузить настройки Hexagram. Введите свои API ID и API Hash.") from None
             raise Notice(
                 "Не удалось открыть ключи. Проверьте код настройки или введите API ID и Hash вручную."
             ) from None
@@ -194,18 +199,21 @@ class Client:
                 webhook=hook,
             )
             return await self.activate(key, account, bot)
-        if not data.get("apiId") and not data.get("apiHash") and self.provision():
+        automatic = not data.get("apiId") and not data.get("apiHash")
+        bundled = automatic and self.provision() == "bundled"
+        if automatic and self.provision():
             app = self.credentials(data.get("setup", "").replace(" ", ""))
             data = dict(data, apiId=app["apiId"], apiHash=app["apiHash"])
-        if not re.fullmatch(r"[1-9]\d{0,9}", data["apiId"]) or int(data["apiId"]) >= 2**31:
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", data.get("apiId", "")) or int(data["apiId"]) >= 2**31:
             raise Notice("Введите числовой API ID из my.telegram.org.")
-        if not re.fullmatch(r"[\da-fA-F]{32}", data["apiHash"]):
+        if not re.fullmatch(r"[0-9a-fA-F]{32}", data.get("apiHash", "")):
             raise Notice("API Hash должен содержать 32 шестнадцатеричных символа.")
-        self.auth = dict(apiId=int(data["apiId"]), apiHash=data["apiHash"])
+        keys = dict(apiId=int(data["apiId"]), apiHash=data["apiHash"])
         self.phone = re.sub(r"[\s()-]", "", data.get("phone", ""))
         if data["kind"] != "qr" and not re.fullmatch(r"\+\d{7,15}", self.phone):
             raise Notice("Укажите телефон с кодом страны, начиная с +.")
-        self.pending = self.telegram(self.auth)
+        self.auth = {"bundledApp": True} if bundled else keys
+        self.pending = self.telegram(keys)
         await self.pending.connect()
         if data["kind"] == "qr":
             ticket = await self.pending.qr_login()
@@ -235,8 +243,11 @@ class Client:
         except errors.SessionPasswordNeededError:
             return dict(step="password")
         key = "u" + str(me.id)
+        previous = self.accounts.get(key, {}).copy()
+        for field in ("apiId", "apiHash", "bundledApp"):
+            previous.pop(field, None)
         account = dict(
-            self.accounts.get(key, {}),
+            previous,
             **self.auth,
             kind="user",
             session=self.pending.session.save(),
@@ -254,7 +265,13 @@ class Client:
             client = Bot(data["token"])
             _, data["webhook"] = await client.login()
         else:
-            client = self.telegram(data)
+            login = data
+            if data.get("bundledApp"):
+                if self.provision() != "bundled":
+                    raise Notice("Для этого профиля нужна сборка со встроенным входом. Можно войти заново со своими ключами.")
+                app = self.credentials()
+                login = dict(data, apiId=int(app["apiId"]), apiHash=app["apiHash"])
+            client = self.telegram(login)
             try:
                 await client.connect()
                 if not await client.is_user_authorized():

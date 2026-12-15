@@ -109,6 +109,26 @@ function displayTheme() {
     (me?.prefs.accent || 'rose')
   applyAppearance(me?.prefs)
 }
+function loginKeys() {
+  if (provision && !manualKeys) {
+    if (provision === 'bundled') return btn('manual', '', 'Использовать свои ключи API', 'link')
+    const setup =
+      provision === 'android'
+        ? field(
+            'setup',
+            'Код настройки с Windows',
+            '16 цифр',
+            'password',
+            'inputmode=numeric maxlength=19 required',
+          )
+        : '<p class="stored">Ключи Telegram подключены на этом компьютере</p>' +
+          btn('setupCode', 'smartphone', 'Код для Android', 'link')
+    return setup + btn('manual', '', 'Ввести ключи вручную', 'link')
+  }
+  return `<div class="keys">${field('apiId', 'API ID', '12345678', 'text', 'required inputmode=numeric maxlength=10')}${field('apiHash', 'API Hash', '32 символа', 'password', 'required maxlength=32')}</div>
+    <button type="button" data-a="keys" class="link">${ico('key-round', 16)} Получить ключи на my.telegram.org ${ico('arrow-up-right', 15)}</button>
+    ${provision ? btn('manual', '', provision === 'bundled' ? 'Войти через Hexagram' : 'Использовать сохранённые ключи', 'link') : ''}`
+}
 function loginPage(kind = 'phone') {
   clearInterval(qrTimer)
   step = ''
@@ -135,19 +155,14 @@ function loginPage(kind = 'phone') {
      ? `${field('token', 'Токен бота', 'Токен от BotFather', 'password', 'required maxlength=120')}
  <label class="consent"><input type="checkbox" required><span>Разрешаю Hexagram получать обновления бота. Это может прервать работу другого клиента с getUpdates. Webhook останется без изменений.</span></label>`
      : `${kind === 'phone' ? field('phone', 'Номер телефона', '+7 999 000 00 00', 'tel', 'required maxlength=26') : ''}
- ${
-   provision && !manualKeys
-     ? `${provision === 'android' ? field('setup', 'Код настройки с Windows', '16 цифр', 'password', 'inputmode=numeric maxlength=19 required') : '<p class="stored">Ключи Telegram подключены на этом компьютере</p>' + btn('setupCode', 'smartphone', 'Код для Android', 'link')} ${btn('manual', '', 'Ввести ключи вручную', 'link')}`
-     : `<div class="keys">${field('apiId', 'API ID', '12345678', 'text', 'required inputmode=numeric maxlength=10')}${field('apiHash', 'API Hash', '32 символа', 'password', 'required maxlength=32')}</div>
- <button type="button" data-a="keys" class="link">${ico('key-round', 16)} Получить ключи на my.telegram.org ${ico('arrow-up-right', 15)}</button>${provision ? btn('manual', '', 'Использовать сохранённые ключи', 'link') : ''}`
- }`
+ ${loginKeys()}`
  }
  <div class="error" role="alert"></div>
  <button class="primary">${kind === 'phone' ? 'Получить код' : kind === 'qr' ? 'Показать QR-код' : 'Войти как бот'}${ico('arrow-right')}</button>
  </form>
  <div class="footnote">${ico('lock-keyhole', 15)} Сессии шифруются на этом устройстве</div>
  </div></div>
- <footer><span>Hexagram <b>0.5.0</b></span><span>Telegram API</span></footer>
+ <footer><span>Hexagram <b>0.5.1</b></span><span>Telegram API</span></footer>
  </section>`
 }
 async function authResult(data) {
@@ -199,6 +214,7 @@ async function enter(data) {
   clearInterval(qrTimer)
   step = ''
   me = data
+  manualKeys = false
   profiles = me.profiles
   chats = []
   msgs = []

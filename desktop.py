@@ -1,6 +1,8 @@
 """Windows WebView2 host. The UI is loaded from memory with no HTTP server."""
 
 from pathlib import Path
+import base64
+import ctypes
 import os
 import sys
 import webbrowser
@@ -81,9 +83,21 @@ class Windows:
         return True
 
     def provisioning(self):
+        if getattr(sys, "frozen", False) and (ROOT / "hexagram_config.dll").is_file():
+            return "bundled"
         return "windows" if self.path.with_name("appkeys.dpapi").exists() else ""
 
     def credentials(self, _pin):
+        if self.provisioning() == "bundled":
+            config = ctypes.CDLL(str(ROOT / "hexagram_config.dll")).hexagram_config
+            config.argtypes = [ctypes.POINTER(ctypes.c_ubyte)]
+            config.restype = None
+            buf = (ctypes.c_ubyte * 52)()
+            try:
+                config(buf)
+                return base64.b64encode(buf).decode("ascii")
+            finally:
+                ctypes.memset(buf, 0, len(buf))
         data = self.path.with_name("appkeys.dpapi").read_bytes()
         return win32crypt.CryptUnprotectData(data, None, None, None, 1)[1].decode()
 

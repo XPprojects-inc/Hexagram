@@ -29,6 +29,8 @@ def main():
             not name.endswith(
                 (
                     ".hga",
+                    "hexagram_config.dll",
+                    "libhexagram_config.so",
                     ".dpapi",
                     ".session",
                     ".hgv",
@@ -48,7 +50,12 @@ def main():
         ZipFile(dist / "Hexagram-Windows-x64.zip") as win,
     ):
         check(apk.testzip() is None and win.testzip() is None, "Archive error")
-        check(not any(x.endswith(".hga") for x in apk.namelist()), "Personal assets in APK")
+        for archive in [apk, win]:
+            check(
+                not any(name.endswith((".hga", "hexagram_config.dll", "libhexagram_config.so"))
+                        for name in archive.namelist()),
+                "App-specific build in portable release",
+            )
         check(
             win.read("Hexagram/_internal/web/index.html") == apk.read("assets/index.html") == ui,
             "UI mismatch",

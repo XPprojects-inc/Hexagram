@@ -22,6 +22,11 @@ public class AudioSmoke extends Instrumentation {
             PyObject globals = py.getBuiltins().callAttr("dict");
             globals.callAttr("__setitem__","host", new MainActivity.Host(getTargetContext()));
             py.getBuiltins().callAttr("exec",
+                "if str(host.provisioning()) == 'bundled':\n" +
+                "    from engine import Client\n" +
+                "    client = Client(host)\n" +
+                "    assert client.provision() == 'bundled'\n" +
+                "    assert len(client.credentials()['apiHash']) == 32\n" +
                 "from voice import AndroidAudio\n" +
                 "from os import urandom\n" +
                 "from hashlib import sha256\n" +

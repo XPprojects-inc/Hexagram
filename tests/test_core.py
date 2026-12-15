@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import hashlib
 import datetime as dt
 import json
 import sys
@@ -41,6 +43,78 @@ class Host:
 
 def run(fn):
     return lambda: asyncio.run(fn())
+
+
+class BundledHost(Host):
+    def provisioning(self):
+        return "bundled"
+
+    def credentials(self, pin):
+        assert pin == ""
+        pair = (1234).to_bytes(4, "big") + bytes.fromhex("ab" * 16)
+        return base64.b64encode(pair + hashlib.sha256(pair).digest()).decode()
+
+
+@run
+async def test_bundled_phone_and_resume_without_storing_app_keys():
+    host = BundledHost()
+    client = Client(host)
+    assert await client.dispatch("boot", {}) == {"profiles": [], "provision": "bundled"}
+    with pytest.raises(Notice):
+        await client.dispatch("setup", {})
+    tg = Mock()
+    tg.connect = tg.disconnect = AsyncMock()
+    tg.send_code_request = AsyncMock()
+    tg.is_user_authorized = AsyncMock(return_value=True)
+    tg.sign_in = AsyncMock(return_value=types.User(id=47, first_name="Demo"))
+    tg.session.save.return_value = "mock session"
+    client.telegram = Mock(return_value=tg)
+    client.accounts["u47"] = dict(apiId=23, apiHash="old", kind="user", name="Old")
+    assert await client.begin(dict(kind="phone", phone="+10000000000")) == {"step": "code"}
+    keys = dict(apiId=1234, apiHash="ab" * 16)
+    client.telegram.assert_called_once_with(keys)
+    tg.send_code_request.assert_awaited_once_with("+10000000000")
+    view = await client.finish(dict(step="code", value="12345"))
+    assert view["active"] == "u47"
+    for data in [host.data, json.dumps(view)]:
+        assert all(x not in data for x in ["apiHash", "apiId", keys["apiHash"], "12345"])
+    assert json.loads(host.data)["u47"]["bundledApp"]
+    await client.close()
+    await client.resume("u47")
+    client.telegram.assert_called_with(dict(client.accounts["u47"], **keys))
+    await client.close()
+    host.provisioning = lambda: ""
+    with pytest.raises(Notice):
+        await client.resume("u47")
+    host.provisioning = lambda: "bundled"
+    host.credentials = Mock(side_effect=AssertionError)
+    await client.begin(dict(kind="phone", phone="+10000000000", apiId="82", apiHash="c" * 32))
+    client.telegram.assert_called_with(dict(apiId=82, apiHash="c" * 32))
+    await client.finish(dict(step="code", value="12345"))
+    assert "bundledApp" not in client.accounts["u47"]
+    host.credentials.assert_not_called()
+    await client.close()
+
+
+@run
+async def test_bundled_qr_and_corrupt_config():
+    host = BundledHost()
+    client = Client(host)
+    await client.dispatch("boot", {})
+    tg = Mock()
+    tg.connect = tg.disconnect = AsyncMock()
+    tg.qr_login = AsyncMock(return_value=SimpleNamespace(
+        url="tg://login?token=fixture", wait=AsyncMock(return_value=None)
+    ))
+    client.telegram = Mock(return_value=tg)
+    assert (await client.begin({"kind": "qr"}))["step"] == "qr"
+    client.telegram.assert_called_once_with(dict(apiId=1234, apiHash="ab" * 16))
+    await client.cancel()
+    host.credentials = lambda pin: base64.b64encode(bytes(52)).decode()
+    with pytest.raises(Notice, match="настройки Hexagram"):
+        await client.begin(dict(kind="qr"))
+    assert client.telegram.call_count == 1
+    await client.close()
 
 
 def test_guard():

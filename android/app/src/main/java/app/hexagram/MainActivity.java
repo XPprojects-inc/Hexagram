@@ -58,10 +58,25 @@ public final class MainActivity extends Activity {
         public void recordCancel(){recorder.cancel();}
         public byte[] recordStop() throws IOException {return recorder.finish();}
         public String provisioning(){
+            if (BuildConfig.BUNDLED_LOGIN) return "bundled";
             try (InputStream stream = app.getAssets().open("telegram.hga")) { return "android"; }
             catch(IOException absent){ return ""; }
         }
+        private static native byte[] appConfig();
         public String credentials(String pin) throws Exception {
+            if (BuildConfig.BUNDLED_LOGIN) {
+                try {
+                    System.loadLibrary("hexagram_config");
+                    byte[] record = appConfig();
+                    try {
+                        return android.util.Base64.encodeToString(record, android.util.Base64.NO_WRAP);
+                    } finally {
+                        java.util.Arrays.fill(record, (byte)0);
+                    }
+                } catch (UnsatisfiedLinkError error) {
+                    throw new IOException("Application configuration unavailable", error);
+                }
+            }
             if(!pin.matches("[0-9]{16}"))return "";
             try (DataInputStream stream = new DataInputStream(app.getAssets().open("telegram.hga"))) {
                 byte[] salt = new byte[16], iv = new byte[12];

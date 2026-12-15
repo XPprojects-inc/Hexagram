@@ -285,6 +285,29 @@ async function test() {
     await click('switch')
     await page.waitForSelector('#auth')
     await page.evaluate(() => {
+      provision = 'bundled'
+      loginPage()
+    })
+    const noKeys = async () => {
+      assert.equal(
+        await page.locator('[name=apiId],[name=apiHash],[name=setup],[data-a=setupCode]').count(),
+        0,
+      )
+    }
+    await noKeys()
+    await page.fill('[name=phone]', '+10000000000')
+    await click('manual')
+    await page.waitForSelector('[name=apiId]')
+    await click('manual')
+    assert.equal(await page.inputValue('[name=phone]'), '+10000000000')
+    await noKeys()
+    await click('login', 'qr')
+    await noKeys()
+    assert.equal(await page.locator('#auth input').count(), 0)
+    await click('login', 'bot')
+    await page.waitForSelector('[name=token]')
+    await noKeys()
+    await page.evaluate(() => {
       provision = 'windows'
       loginPage()
     })
