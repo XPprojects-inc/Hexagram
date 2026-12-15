@@ -11,7 +11,7 @@ function day(t) {
 }
 function chatLayout() {
   $('#main').innerHTML = `<div class="columns ${chat ? 'opened' : ''}">
- <aside><div class="search">${ico('search', 18)}<input placeholder="Поиск" aria-label="Найти чат" id="filter">${me.kind==='user'?btn('socialHub','circle-play','Истории и мини-приложения'):''}${btn('filters', 'list-filter', 'Фильтры', 'icon' + (dialogKind ? ' enabled' : ''))}${btn('new', 'square-pen', 'Новый диалог')}</div>
+ <aside><div class="search">${ico('search', 18)}<input placeholder="Поиск" aria-label="Найти чат" id="filter">${me.kind === 'user' && me.prefs.showStories ? btn('socialHub', 'circle-play', 'Истории и мини-приложения') : ''}${btn('filters', 'list-filter', 'Фильтры', 'icon' + (dialogKind ? ' enabled' : ''))}${btn('new', 'square-pen', 'Новый диалог')}</div>
  <div id="folders"></div><div class="kinds" ${dialogKind ? '' : 'hidden'}>${[
    ['', 'Все'],
    ['unread', 'Новые'],
@@ -23,7 +23,9 @@ function chatLayout() {
    ['channel', 'Каналы'],
  ]
    .map(([id, name]) => tab(id, '', name, dialogKind, 'kind'))
-   .join('')}${btn('refresh', 'refresh-cw', 'Обновить')}</div>
+   .join(
+     '',
+   )}${me.prefs.hideArchive && me.kind !== 'bot' ? btn('folder', 'archive', 'Архив', 'icon', -1) : ''}${btn('refresh', 'refresh-cw', 'Обновить')}</div>
  <div id="archiveRow"></div><div id="dialogs"></div></aside>
  <article class="wallpaper" id="conversation"></article><section id="profile"></section></div><div id="openTabs"></div>`
   $('#filter').oninput = renderDialogs
@@ -69,8 +71,8 @@ function renderDialogs() {
       .map(
         (c) => `<button class="chat ${chat?.id === c.id ? 'current' : ''}" data-a="chat" data-id="${c.id}">
  ${chatAvatar(c)}<span class="grow">
- <span class="row">${['group', 'supergroup', 'channel'].includes(c.kind) ? ico(c.kind === 'channel' ? 'megaphone' : 'users', 14) : ''}<strong class="cut">${e(c.title)}</strong>${isMuted(c) ? ico('bell-off', 14) : ''}<small>${c.date ? (day(c.date) === 'Сегодня' ? clock(c.date) : new Date(c.date * 1000).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' })) : ''}</small></span>
- <span class="row"><span class="cut preview">${me.prefs.showPreviews ? e(c.preview || 'Нет сообщений') : e(kindName(c))}</span>${isPinned(c) ? ico('pin', 14) : ''}${c.unread || c.unreadMark ? `<b class="badge ${isMuted(c) ? 'quiet' : ''}">${Number(c.unread) || '•'}</b>` : ''}</span>
+ <span class="row">${['group', 'supergroup', 'channel'].includes(c.kind) ? ico(c.kind === 'channel' ? 'megaphone' : 'users', 14) : ''}<strong class="cut">${e(c.title)}</strong>${me.prefs.showMute && isMuted(c) ? ico('bell-off', 14) : ''}<small>${c.date ? (day(c.date) === 'Сегодня' ? clock(c.date) : new Date(c.date * 1000).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' })) : ''}</small></span>
+ <span class="row"><span class="cut preview">${me.prefs.showPreviews ? e(c.preview || 'Нет сообщений') : e(kindName(c))}</span>${me.prefs.showPins && isPinned(c) ? ico('pin', 14) : ''}${c.unread || c.unreadMark ? `<b class="badge ${isMuted(c) ? 'quiet' : ''}">${Number(c.unread) || '•'}</b>` : ''}</span>
  </span></button>`,
       )
       .join('') +
@@ -120,8 +122,8 @@ function renderChat() {
     waiting = secret && c.phase !== 'active'
   const head = `<div class="chatHead">${btn('back', 'arrow-left', 'К списку', 'icon mobile')}
  <button class="who grow" data-a="profile"><span class="mobile">${chatAvatar(c)}</span><span class="grow"><strong class="cut">${e(c.title)}</strong><span class="sub cut">${e(chatSubtitle(c))}</span></span></button>
- ${me.kind==='user' && me.prefs.showCall && !secret && groupKind(c)?btn('room','radio','Групповой звонок'):''}
- ${me.kind==='user' && me.prefs.showCall && c.callable?btn('videoDial','video','Видеозвонок'):''}
+ ${me.kind === 'user' && me.prefs.showCall && !secret && groupKind(c) ? btn('room', 'radio', 'Групповой звонок') : ''}
+ ${me.kind === 'user' && me.prefs.showCall && c.callable ? btn('videoDial', 'video', 'Видеозвонок') : ''}
  ${waiting ? '' : btn('find', 'search', 'Найти в чате')}${c.callable && me.prefs.showCall ? btn('dial', 'phone', 'Позвонить') : ''}
  ${btn('profile', 'panel-right', 'Профиль', 'icon wide')}${secret && !waiting ? btn('secretKey', 'key-round', 'Сверить ключ') : ''}
  ${btn('details', 'ellipsis-vertical', 'Действия чата')}</div>`
@@ -302,7 +304,8 @@ function drawMessages() {
             dd +
             `<div class="event">${e([m.sender, m.media, m.text].filter(Boolean).join(' · '))}<time>${clock(m.date)}</time></div>`
           )
-        const ref = m.reply ? msgs.find((x) => x.id === m.reply)?.text || 'Сообщение №' + m.reply : ''
+        const ref =
+          m.quote || (m.reply ? msgs.find((x) => x.id === m.reply)?.text || 'Сообщение №' + m.reply : '')
         return (
           dd +
           `<div class="message ${m.out ? 'out' : ''} ${!dd && batches[i - 1]?.[0].out === m.out ? 'joined' : ''}">
@@ -323,7 +326,7 @@ function drawMessages() {
         : `<span class="body">${formatText(m)}</span>`
     }
     <time>${m.pinned ? ico('pin', 12) : ''}${m.views ? ico('eye', 12) + e(m.views) : ''}${m.edited ? 'изм. ' : ''}${clock(m.date)} ${m.out ? ico(chat.seen >= m.id ? 'check-check' : 'check', 15) : ''}</time>
-    ${m.reactions?.length ? `<div class="reactions">${e(m.reactions.join('  '))}</div>` : ''}</div></div>`
+    ${m.reactions?.length ? `<div class="reactions">${e(m.reactions.join('  '))}</div>` : ''}</div>${me.prefs.quickActions && chat.kind !== 'secret' ? `<div class="quick">${btn('fastReply', 'reply', 'Ответить', 'icon', m.id)}${btn('fastReact', 'heart', 'Поставить реакцию', 'icon', m.id)}</div>` : ''}</div>`
         )
       })
       .join('') +
@@ -366,6 +369,8 @@ async function send() {
     chat: target.id,
     text,
     reply: mode.reply,
+    quote: mode.quote,
+    quoteOffset: mode.quoteOffset,
     edit: mode.edit,
     file: files,
     schedule: scheduled,
@@ -430,9 +435,13 @@ async function chatAction(a, id) {
   if (a === 'older') await loadMessages(true)
   if (a === 'attach') {
     if (mode.edit) throw Error('Завершите редактирование.')
-    popup('Вложение',flat('uploadPick','paperclip','Фото, видео или файл')+flat('circle','video','Записать видеокружок'))
+    popup(
+      'Вложение',
+      flat('uploadPick', 'paperclip', 'Фото, видео или файл') +
+        flat('circle', 'video', 'Записать видеокружок'),
+    )
   }
-  if (a==='uploadPick') {
+  if (a === 'uploadPick') {
     modal.close()
     $('#upload').click()
   }
@@ -463,10 +472,15 @@ async function chatAction(a, id) {
     popup(
       chat.title,
       btn('mute', muted ? 'bell' : 'bell-off', muted ? 'Включить уведомления' : 'Без звука', 'flat') +
-        (me.kind==='user' && groupKind(chat)?flat('admin','users','Управление сообществом'):'')+
-        (me.kind==='user'?flat('peerStories','circle-play','Истории профиля')+(chat.bot?flat('miniForm','blocks','Мини-приложение',chat.handle?'@'+chat.handle:''):''):'')+
-        (me.kind==='user' && groupKind(chat)?flat('room','radio','Групповой звонок'):'')+
-        (chat.callable?flat('videoDial','video','Видеозвонок'):'')+
+        (me.kind === 'user' && groupKind(chat) ? flat('admin', 'users', 'Управление сообществом') : '') +
+        (me.kind === 'user'
+          ? flat('peerStories', 'circle-play', 'Истории профиля') +
+            (chat.bot
+              ? flat('miniForm', 'blocks', 'Мини-приложение', chat.handle ? '@' + chat.handle : '')
+              : '')
+          : '') +
+        (me.kind === 'user' && groupKind(chat) ? flat('room', 'radio', 'Групповой звонок') : '') +
+        (chat.callable ? flat('videoDial', 'video', 'Видеозвонок') : '') +
         organizerMenu(chat) +
         (chat.callable ? btn('secretStart', 'lock-keyhole', 'Создать секретный чат', 'flat') : '') +
         (me.prefs.history ? btn('journal', 'history', 'Правки и удаления', 'flat') : '') +
@@ -501,7 +515,8 @@ async function chatAction(a, id) {
   if (a === 'options')
     popup(
       'Отправка',
-      (me.kind !== 'bot' ? btn('makePoll', 'chart-no-axes-column', 'Создать опрос', 'flat') : '') +
+      (me.kind === 'user' ? flat('socialHub', 'circle-play', 'Истории и мини-приложения') : '') +
+        (me.kind !== 'bot' ? btn('makePoll', 'chart-no-axes-column', 'Создать опрос', 'flat') : '') +
         (me.kind === 'user' ? btn('dice', 'dice-5', 'Бросить кубик', 'flat') : '') +
         btn('silent', 'bell-off', silent ? 'Включить звук' : 'Отправить без звука', 'flat') +
         (me.kind === 'user' && !mode.edit
@@ -520,7 +535,12 @@ async function chatAction(a, id) {
       'Сообщение',
       `<div class="emoji">${['👍', '❤️', '🔥', '👏', ''].map((x) => btn('reaction', '', x || '×', 'flat', x)).join('')}</div>` +
         mediaActions(m) +
-        (me.kind==='user' && chat.canDelete && !m.out?flat('adminDelete','trash-2','Удалить для всех',id):'')+
+        (me.kind === 'user' && chat.canDelete && !m.out
+          ? flat('adminDelete', 'trash-2', 'Удалить для всех', id)
+          : '') +
+        (me.kind === 'user' && m.text && !m.restricted
+          ? flat('quoteReply', 'reply', 'Цитировать фрагмент', id)
+          : '') +
         btn('reply', 'reply', 'Ответить', 'flat', id) +
         (m.restricted ? '' : btn('copy', 'copy', 'Копировать', 'flat', id)) +
         (me.kind === 'user' && !m.restricted
@@ -549,8 +569,13 @@ async function chatAction(a, id) {
         .join(''),
     )
   if (a === 'language') {
-    const result = await call('translate', { chat: chat.id, id: Number(modal.dataset.message), lang: id })
-    popup('Перевод', `<p class="body">${e(result)}</p>`)
+    const result = await call('translate', {
+      chat: chat.id,
+      id: Number(modal.dataset.message),
+      lang: id,
+      rich: true,
+    })
+    popup('Перевод', `<p class="body">${formatText(result)}</p>`)
   }
   if (a === 'forward') {
     popup(

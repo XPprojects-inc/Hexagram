@@ -21,7 +21,30 @@ def check(window):
                 break
             time.sleep(0.15)
         assert window.evaluate_js("!!document.querySelector('#auth')")
-        assert window.evaluate_js("window.isSecureContext && !!navigator.mediaDevices && !!window.MediaRecorder")
+        assert window.evaluate_js(
+            "window.isSecureContext && !!navigator.mediaDevices && !!window.MediaRecorder"
+        )
+        from threading import Event
+
+        ready = Event()
+
+        def show(form):
+            form.Opacity = 0
+            form.ShowInTaskbar = False
+            form.Show(window.native)
+
+        def inspect(core, url):
+            if not core.Settings.AreHostObjectsAllowed and url == "https://test.invalid/":
+                ready.set()
+
+        host._show_mini = show
+        host._navigate_mini = inspect
+        host.openMini("https://test.invalid/", "test.invalid")
+        try:
+            assert ready.wait(20)
+            assert host.miniVisible()
+        finally:
+            host.closeMini()
         window.evaluate_js("document.querySelector('[data-a=demo]').click()")
         for i in range(60):
             if window.evaluate_js("document.querySelectorAll('.chat').length") == 8:
@@ -55,4 +78,4 @@ with tempfile.TemporaryDirectory() as tmp:
     ):
         desktop.main()
 assert passed
-print("WebView2, DPAPI, native bridge and demo OK")
+print("WebView2, separate mini app control, DPAPI, native bridge and demo OK")

@@ -13,7 +13,7 @@ from telethon import TelegramClient, errors, events, functions, types, utils
 from telethon.sessions import StringSession
 
 from organizer import Organizer, group_key
-from content import enrich
+from content import enrich, formatting
 from library import Library
 from recording import Recording
 from addons import Plugin, apply_hooks
@@ -32,13 +32,13 @@ ERRORS = {
     "PasswordHashInvalidError": "Неверный облачный пароль.",
     "PhoneNumberBannedError": "Этот номер заблокирован в Telegram.",
     "AuthKeyUnregisteredError": "Сессия истекла. Войдите заново.",
-    "BotAppInvalidError":"Не удалось найти приложение бота. Проверьте ссылку.",
-    "BotAppNotModifiedError":"Нужно заново открыть приложение.",
-    "StoriesTooMuchError":"Достигнут лимит активных историй.",
-    "ChatAdminRequiredError":"Telegram требует права администратора.",
-    "RightForbiddenError":"Это право недоступно вашей роли.",
-    "UserAdminInvalidError":"Нельзя изменить права этого администратора.",
-    "ChatNotModifiedError":"Новых изменений нет.",
+    "BotAppInvalidError": "Не удалось найти приложение бота. Проверьте ссылку.",
+    "BotAppNotModifiedError": "Нужно заново открыть приложение.",
+    "StoriesTooMuchError": "Достигнут лимит активных историй.",
+    "ChatAdminRequiredError": "Telegram требует права администратора.",
+    "RightForbiddenError": "Это право недоступно вашей роли.",
+    "UserAdminInvalidError": "Нельзя изменить права этого администратора.",
+    "ChatNotModifiedError": "Новых изменений нет.",
     "ChatWriteForbiddenError": "Нет права писать в этот чат.",
     "MessageNotModifiedError": "Текст сообщения не изменился.",
     "UserPrivacyRestrictedError": "Действие ограничено настройками приватности.",
@@ -157,7 +157,7 @@ class Client:
             data["apiHash"],
             device_model="Hexagram",
             system_version=str(self.host.platform()),
-            app_version="0.3.0",
+            app_version="0.4.0",
             lang_code="ru",
             system_lang_code="ru",
             flood_sleep_threshold=0,
@@ -310,7 +310,14 @@ class Client:
             self.private = PrivateChats(self)
             client.add_event_handler(
                 self.voice.update,
-                events.Raw((types.UpdatePhoneCall, types.UpdatePhoneCallSignalingData,types.UpdateGroupCall,types.UpdateGroupCallParticipants)),
+                events.Raw(
+                    (
+                        types.UpdatePhoneCall,
+                        types.UpdatePhoneCallSignalingData,
+                        types.UpdateGroupCall,
+                        types.UpdateGroupCallParticipants,
+                    )
+                ),
             )
             client.add_event_handler(
                 self.private.update,
@@ -528,8 +535,13 @@ class Client:
                     avatar=str(getattr(photo, "photo_id", "")),
                     status=status,
                     seen=getattr(d.dialog, "read_outbox_max_id", 0),
-                    canDelete=bool(getattr(d.entity,"creator",False) or getattr(getattr(d.entity,"admin_rights",None),"delete_messages",False)),
-                    bot=bool(getattr(d.entity,"bot",False)),
+                    canDelete=bool(
+                        getattr(d.entity, "creator", False)
+                        or getattr(
+                            getattr(d.entity, "admin_rights", None), "delete_messages", False
+                        )
+                    ),
+                    bot=bool(getattr(d.entity, "bot", False)),
                     protected=bool(getattr(d.entity, "noforwards", False)),
                     id=d.id,
                     title="Избранное"
@@ -628,7 +640,33 @@ class Client:
                 file = uploads[0] if len(uploads) == 1 else uploads
             if when and when < time.time() + 10:
                 raise Notice("Укажите время в будущем.")
-            if mid:
+            quote = data.get("quote")
+            if quote:
+                if not reply or mid or file or not isinstance(quote, str) or len(quote) > 1024:
+                    raise Notice("Цитата доступна для текстового ответа до 1024 знаков цитаты.")
+                original = await self.tg.get_messages(cid, ids=int(reply))
+                if not original or original.chat_id != cid or tg_msg(original)["restricted"]:
+                    raise Notice("Исходное сообщение недоступно для цитирования.")
+                raw = original.raw_text or ""
+                index = int(data.get("quoteOffset", 0))
+                if index < 0 or raw.encode("utf-16-le")[index * 2 :][
+                    : len(quote.encode("utf-16-le"))
+                ] != quote.encode("utf-16-le"):
+                    raise Notice("Сообщение изменилось. Выделите цитату заново.")
+                await self.tg(
+                    functions.messages.SendMessageRequest(
+                        cid,
+                        text,
+                        reply_to=types.InputReplyToMessage(
+                            int(reply), quote_text=quote, quote_offset=index
+                        ),
+                        silent=bool(data.get("silent")),
+                        schedule_date=dt.datetime.fromtimestamp(when, dt.timezone.utc)
+                        if when
+                        else None,
+                    )
+                )
+            elif mid:
                 await self.tg.edit_message(cid, mid, text, parse_mode=None)
             else:
                 await self.tg.send_message(
@@ -694,7 +732,7 @@ class Client:
                         if getattr(entity, "broadcast", False)
                         else "group",
                         handle=handle,
-                        bot=bool(getattr(entity,"bot",False)),
+                        bot=bool(getattr(entity, "bot", False)),
                         callable=isinstance(entity, types.User)
                         and not (entity.is_self or entity.deleted or entity.bot or cid == SERVICE),
                         preview="@" + handle,
@@ -770,7 +808,11 @@ class Client:
             )
             if not response.result:
                 raise Notice("Перевод недоступен.")
-            return response.result[0].text
+            return (
+                dict(text=response.result[0].text, formats=formatting(response.result[0]))
+                if d.get("rich")
+                else response.result[0].text
+            )
         target = d["target"]
         if target != "me" and int(target) not in self.chats:
             raise Notice("Выберите чат из списка.")
@@ -871,8 +913,9 @@ class Client:
         return self.snapshot()
 
     async def dispatch(self, op, d):
-        if op=="videoFrames":
-            if self.voice and d.get("_profile")==self.active:return self.voice.read_frames(d.get("callId"))
+        if op == "videoFrames":
+            if self.voice and d.get("_profile") == self.active:
+                return self.voice.read_frames(d.get("callId"))
             return []
         if op == "poll":
             if self.private:
@@ -943,10 +986,20 @@ class Client:
                         asyncio.create_task(self.offline(self.tg)) if self.prefs["ghost"] else None
                     )
                 return result
-            if op in ("dial", "answer", "hangup", "muteCall","joinRoom","toggleCamera","raiseHand"):
+            if op in (
+                "dial",
+                "answer",
+                "hangup",
+                "muteCall",
+                "joinRoom",
+                "toggleCamera",
+                "raiseHand",
+            ):
                 if not self.voice:
                     raise Notice("Для звонка нужен личный аккаунт Telegram.")
-                return await self.voice.action(op, d.get("chat"), d.get("callId"),d.get("video"),d.get("create"))
+                return await self.voice.action(
+                    op, d.get("chat"), d.get("callId"), d.get("video"), d.get("create")
+                )
             if op.startswith("secret") or (
                 d.get("chat") is not None and abs(int(d["chat"]) - BASE) <= 2**31
             ):
@@ -958,10 +1011,11 @@ class Client:
             if op in ("recordStart", "recordStop", "recordSend", "recordCancel"):
                 return await self.recording.action(op, d)
             if op in Social.operations:
-                if not self.social: raise Notice("Для этого нужен личный аккаунт Telegram.")
-                return await self.social.action(op,d)
+                if not self.social:
+                    raise Notice("Для этого нужен личный аккаунт Telegram.")
+                return await self.social.action(op, d)
             if op == "admin" and self.tg:
-                return await manage(self,d)
+                return await manage(self, d)
             if op in Organizer.operations:
                 return await self.organizer.change(op, d)
             if op in Library.operations:

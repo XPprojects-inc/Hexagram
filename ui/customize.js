@@ -32,6 +32,9 @@ function applyAppearance(s) {
   }
   for (const k of ['motion', 'showTime', 'showTabs', 'showCounter', 'showWallpaper', 'avatars'])
     b.classList.toggle('no-' + k, !s[k])
+  b.classList.toggle('gradient', s.chatGradient)
+  b.classList.toggle('smooth', s.smooth && s.motion)
+  b.classList.toggle('noTails', !s.bubbleTails)
   b.classList.toggle('labels', s.showLabels)
   b.classList.toggle('contrast', s.contrast)
   b.classList.toggle('customWall', !!s.background && s.showWallpaper)
@@ -118,6 +121,17 @@ function appearance() {
           control('avatars', 'Загружать фото профилей') +
           control('showPreviews', 'Показывать текст последней реплики') +
           control('showFolders', 'Папки над списком'),
+      ) +
+      group(
+        'Элементы чата',
+        control('quickActions', 'Быстрые действия у сообщения') +
+          control('bubbleTails', 'Уголки сообщений') +
+          control('chatGradient', 'Градиент исходящих сообщений') +
+          control('smooth', 'Плавная прокрутка') +
+          control('showPins', 'Значки закреплений') +
+          control('showMute', 'Значки беззвучных чатов') +
+          control('hideArchive', 'Скрыть архив в списке') +
+          control('showStories', 'Кнопка историй в поиске'),
       ) +
       group(
         'Широкий экран',

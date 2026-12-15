@@ -7,7 +7,11 @@ const readline = require('node:readline')
 const { pathToFileURL } = require('node:url')
 async function test() {
   fs.mkdirSync('.scratch', { recursive: true })
-  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  })
   const bridge = spawn(process.env.PY311 || '.venv/Scripts/python.exe', ['tests/bridge.py'], {
     stdio: ['pipe', 'pipe', 'inherit'],
   })
@@ -315,6 +319,109 @@ async function test() {
     await click('packs')
     await click('pack', '4242424242424242424')
     await page.waitForSelector('.stickerGrid .ready')
+    await click('close')
+    await click('attach')
+    await click('circle')
+    await click('startCircle', '')
+    await page.waitForSelector('canvas#circle')
+    await page.waitForFunction(() => circle?.chunks?.some((p) => p.size > 1024), null, { polling: 100 })
+    await page.waitForTimeout(600)
+    await click('finishCircle')
+    await page.waitForSelector('video#circle')
+    await page.waitForFunction(() => document.querySelector('video#circle')?.videoWidth === 384, null, {
+      polling: 100,
+    })
+    const template = await page.evaluate(async () => ({
+      size: circle.blob.size,
+      type: circle.blob.type,
+      header: Array.from(new Uint8Array(await circle.blob.slice(4, 8).arrayBuffer())),
+      source: await fileData(circle.blob),
+    }))
+    assert.deepEqual(template.header, [102, 116, 121, 112])
+    assert.ok(template.size > 1024)
+    await click('close')
+    await click('attach')
+    await click('circle')
+    await page
+      .locator('#clipFile')
+      .setInputFiles({
+        name: 'fixture.mp4',
+        mimeType: 'video/mp4',
+        buffer: Buffer.from(template.source, 'base64'),
+      })
+    await click('startCircle', 'clip')
+    await page.waitForSelector('video#circle')
+    await page.waitForFunction(() => circle?.blob?.size > 1024)
+    await click('close')
+    await page.evaluate(() => {
+      me.call = { id: '5', name: 'Тест', stage: 'active', video: true, camera: true }
+      drawCall()
+      paintFrame(document.querySelector('.videoGrid'), {
+        id: '5',
+        rotation: '0',
+        bytes: btoa(String.fromCharCode(128).repeat(115200)),
+      })
+      me.call = null
+    })
+    assert.equal(await page.locator('.videoGrid canvas').count(), 1)
+    await page.evaluate(() => drawCall())
+    await click('options')
+    await click('socialHub')
+    await click('miniForm')
+    await page.fill('[name=app]', '@examplebot')
+    await click('launchMini')
+    await page.waitForSelector('#confirm')
+    await click('close')
+    await page.evaluate(() => {
+      const savedCall = call
+      call = async (op, params = {}) => {
+        if (op === 'stories')
+          return { rows: [{ name: 'Мастерская', chat: 7, id: 123, unread: true, date: 1770000000 }] }
+        if (op === 'storyRead') return { caption: 'Первая история' }
+        if (op === 'admin' && params.task === 'summary')
+          return {
+            name: 'Мастерская',
+            admin: true,
+            can: ['ban_users', 'add_admins', 'invite_users', 'change_info'],
+            mods: { delete_messages: 'Удалять сообщения' },
+            deny: { send_plain: 'Текст' },
+            defaults: [],
+            slow: 0,
+          }
+        if (op === 'admin' && params.task === 'members')
+          return { rows: [{ id: 21, name: 'Алиса', role: 'Участник' }] }
+        if (op === 'admin' && params.task === 'person') return { admin: [], restricted: [] }
+        return savedCall(op, params)
+      }
+    })
+    await click('options')
+    await click('socialHub')
+    await click('stories')
+    await click('story', 0)
+    await page.waitForSelector('#storyMedia img')
+    await page.waitForSelector('#storyFooter:has-text("Первая история")')
+    await click('storyList')
+    await click('storyCreate')
+    await page.waitForSelector('select[name=audience]')
+    assert.equal(await page.inputValue('[name=audience]'), 'contacts')
+    await click('close')
+    await page.evaluate(() => {
+      chat.kind = 'group'
+      chat.callable = false
+      renderChat()
+    })
+    await click('details')
+    await click('admin')
+    await click('members')
+    await click('member', 0)
+    await click('role')
+    await page.locator('input[name=delete_messages]').check()
+    await click('roleSave')
+    await page.waitForSelector('dialog:has-text("Алиса") #confirm')
+    await click('close')
+    await click('room')
+    await click('roomAction', 'joinVideo')
+    await page.waitForSelector('dialog:has-text("Камера будет включена") #confirm')
     await click('close')
     assert.deepEqual(errors, [])
     console.log('UI smoke passed')

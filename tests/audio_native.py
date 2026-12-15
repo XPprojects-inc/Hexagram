@@ -1,6 +1,7 @@
 """Exercise the actual NTgCalls binding offline, without opening audio devices."""
 
 import asyncio
+import json
 import os
 import sys
 from hashlib import sha256
@@ -39,6 +40,17 @@ async def test_exchange():
     finally:
         await a.control(2, "stop")
         await b.control(1, "stop")
+    n = a.n
+    offer = json.loads(await a.engine.create_call(-23))
+    try:
+        assert isinstance(offer["ssrc"], int)
+        desc = n.VideoDescription(n.MediaSource.EXTERNAL, 320, 240, 12, "", False)
+        await a.engine.set_stream_sources(
+            -23, n.StreamMode.PLAYBACK, n.MediaDescription(None, None, desc, None)
+        )
+        print("NTgCalls group offer and remote I420 video OK")
+    finally:
+        await a.control(-23, "stop")
 
 
 if __name__ == "__main__":

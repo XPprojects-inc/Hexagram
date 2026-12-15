@@ -100,62 +100,86 @@ class Windows:
         tmp.write_bytes(sealed)
         tmp.replace(self.path)
 
-    def openMini(self,url,domain):
+    def _show_mini(self, form):
+        form.Show(webview.windows[0].native)
+
+    def _navigate_mini(self, core, url):
+        core.Navigate(url)
+
+    def openMini(self, url, domain):
         # Use an independent Edge control without a pywebview API.
         from System import Action, Uri
-        from System.Windows.Forms import Form,DockStyle
-        from Microsoft.Web.WebView2.WinForms import WebView2,CoreWebView2CreationProperties
+        from System.Windows.Forms import Form, DockStyle
+        from Microsoft.Web.WebView2.WinForms import WebView2, CoreWebView2CreationProperties
+
         def show():
-            old=getattr(self,"mini",None)
-            if old and not old.IsDisposed:old.Close()
-            form=Form()
-            form.Width,form.Height=490,780
-            form.Text="Hexagram · "+domain
-            browser=WebView2()
-            props=CoreWebView2CreationProperties()
-            props.UserDataFolder=str(self.path.parent / "MiniApps")
-            props.IsInPrivateModeEnabled=True
-            browser.CreationProperties=props
-            browser.Dock=DockStyle.Fill
-            browser.AllowExternalDrop=False
-            def restrict(sender,args):
-                target=Uri(args.Uri)
-                if str(target.Scheme)!="https" or target.UserInfo:
-                    args.Cancel=True
-                else:form.Text="Hexagram · "+str(target.IdnHost)
-            def deny_popup(sender,args):args.Handled=True
-            def deny_download(sender,args):args.Cancel=True
-            def ready(sender,args):
+            old = getattr(self, "mini", None)
+            if old and not old.IsDisposed:
+                old.Close()
+            form = Form()
+            form.Width, form.Height = 490, 780
+            form.Text = "Hexagram · " + domain
+            browser = WebView2()
+            props = CoreWebView2CreationProperties()
+            props.UserDataFolder = str(self.path.parent / "MiniApps")
+            props.IsInPrivateModeEnabled = True
+            browser.CreationProperties = props
+            browser.Dock = DockStyle.Fill
+            browser.AllowExternalDrop = False
+
+            def restrict(sender, args):
+                target = Uri(args.Uri)
+                if str(target.Scheme) != "https" or target.UserInfo:
+                    args.Cancel = True
+                else:
+                    form.Text = "Hexagram · " + str(target.IdnHost)
+
+            def deny_popup(sender, args):
+                args.Handled = True
+
+            def deny_download(sender, args):
+                args.Cancel = True
+
+            def ready(sender, args):
                 if not args.IsSuccess:
                     form.Close()
                     return
-                core=sender.CoreWebView2
-                core.Settings.AreHostObjectsAllowed=False
-                core.Settings.AreDevToolsEnabled=False
-                core.Settings.AreDefaultContextMenusEnabled=False
-                core.NewWindowRequested+=deny_popup
-                core.DownloadStarting+=deny_download
-                def event(sender,args):
+                core = sender.CoreWebView2
+                core.Settings.AreHostObjectsAllowed = False
+                core.Settings.AreDevToolsEnabled = False
+                core.Settings.AreDefaultContextMenusEnabled = False
+                core.NewWindowRequested += deny_popup
+                core.DownloadStarting += deny_download
+
+                def event(sender, args):
                     try:
-                        if args.TryGetWebMessageAsString()=="web_app_close":form.Close()
-                    except Exception:pass
-                core.WebMessageReceived+=event
-                core.AddScriptToExecuteOnDocumentCreatedAsync('window.TelegramWebviewProxy={postEvent:function(name){if(name==="web_app_close")chrome.webview.postMessage(name)}}')
-                core.Navigate(url)
-            browser.NavigationStarting+=restrict
-            browser.CoreWebView2InitializationCompleted+=ready
+                        if args.TryGetWebMessageAsString() == "web_app_close":
+                            form.Close()
+                    except Exception:
+                        pass
+
+                core.WebMessageReceived += event
+                core.AddScriptToExecuteOnDocumentCreatedAsync(
+                    'window.TelegramWebviewProxy={postEvent:function(name){if(name==="web_app_close")chrome.webview.postMessage(name)}}'
+                )
+                self._navigate_mini(core, url)
+
+            browser.NavigationStarting += restrict
+            browser.CoreWebView2InitializationCompleted += ready
             form.Controls.Add(browser)
-            self.mini=form
-            form.Show(webview.windows[0].native)
+            self.mini = form
+            self._show_mini(form)
             browser.EnsureCoreWebView2Async(None)
+
         webview.windows[0].native.Invoke(Action(show))
 
     def miniVisible(self):
-        return bool(getattr(self,"mini",None) and not self.mini.IsDisposed)
+        return bool(getattr(self, "mini", None) and not self.mini.IsDisposed)
 
     def closeMini(self):
         if self.miniVisible():
             from System import Action
+
             if webview.windows and webview.windows[0].native.IsHandleCreated:
                 webview.windows[0].native.BeginInvoke(Action(self.mini.Close))
 
@@ -224,14 +248,18 @@ def main():
         native.webview.AllowExternalDrop = False
         native.webview.NavigationStarting += protect
         from Microsoft.Web.WebView2.Core import CoreWebView2HostResourceAccessKind
+
         default_load = native.browser.load_url
+
         def local_page(url):
             if url != "https://hexagram.invalid/index.html":
                 raise ValueError("Unknown main page")
             native.webview.CoreWebView2.SetVirtualHostNameToFolderMapping(
-                "hexagram.invalid", str(ROOT / "web"), CoreWebView2HostResourceAccessKind.Deny)
+                "hexagram.invalid", str(ROOT / "web"), CoreWebView2HostResourceAccessKind.Deny
+            )
             default_load(url)
-        native.browser.load_url=local_page
+
+        native.browser.load_url = local_page
         host.hwnd = native.Handle.ToInt64()
         win32gui.SendMessage(host.hwnd, win32con.WM_SETICON, 0, host.icon)
         win32gui.SendMessage(host.hwnd, win32con.WM_SETICON, 1, host.icon)

@@ -71,7 +71,12 @@ function visibleDialogs(query) {
   const archived = chats.filter((c) => c.archived)
   const badge = archived.reduce((n, c) => n + Number(c.unread || 0), 0)
   const row = $('#archiveRow')
-  row.hidden = me.kind === 'bot' || !!query || folderId > 0 || (!!dialogKind && folderId !== -1)
+  row.hidden =
+    (me.prefs.hideArchive && folderId !== -1) ||
+    me.kind === 'bot' ||
+    !!query ||
+    folderId > 0 ||
+    (!!dialogKind && folderId !== -1)
   row.innerHTML =
     folderId === -1
       ? btn('folder', 'arrow-left', 'Архив · Назад к чатам', 'flat', 0)

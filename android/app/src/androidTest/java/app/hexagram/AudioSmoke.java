@@ -41,8 +41,13 @@ public class AudioSmoke extends Instrumentation {
                 "ga=a.exchangeKeys(2,gb,0)\n" +
                 "assert sha256(bytes(ga.g_a_or_b)).digest()==h\n" +
                 "assert b.exchangeKeys(1,ga.g_a_or_b,ga.key_fingerprint).key_fingerprint==ga.key_fingerprint\n" +
-                "a.stop(2)\nb.stop(1)\n", globals);
-            result.putString("result","Android NTgCalls native P2P keys OK");
+                "a.stop(2)\nb.stop(1)\n" +
+                "import json\n" +
+                "assert 'ssrc' in json.loads(str(a.createCall(-23)))\n" +
+                "MediaDescription, VideoDescription, MediaSource, StreamMode = [jclass('io.github.pytgcalls.media.'+v) for v in ('MediaDescription','VideoDescription','MediaSource','StreamMode')]\n" +
+                "a.setStreamSources(-23, StreamMode.PLAYBACK, MediaDescription(None,None,VideoDescription(MediaSource.EXTERNAL,320,240,12,'',False),None))\n" +
+                "a.stop(-23)\n", globals);
+            result.putString("result","Android NTgCalls native P2P keys, group offer and remote video OK");
             finish(Activity.RESULT_OK,result);
         } catch (Throwable ex) {
             result.putString("error", android.util.Log.getStackTraceString(ex));
