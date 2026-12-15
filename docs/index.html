@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#151419" />
+    <title>Hexagram — клиент Telegram для Windows и Android</title>
+    <meta
+      name="description"
+      content="Скачайте Hexagram Beta 0.5.0 для Windows и Android. Попробуйте тему Glass, вкладки чатов и плагины в деморежиме без аккаунта."
+    />
+    <meta property="og:title" content="Hexagram Beta 0.5.0 · Telegram в стиле Glass" />
+    <meta
+      property="og:description"
+      content="Неофициальный клиент для Windows и Android. Настройте оформление и попробуйте деморежим без входа."
+    />
+    <meta property="og:image" content="https://xpprojects-inc.github.io/Hexagram/gallery/0.5.0-desktop.jpg" />
+    <meta property="og:image:alt" content="Переписка в тёмной теме Glass" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./"><img src="mark.svg" width="36" height="36" alt="" />Hexagram</a>
+      <nav aria-label="Навигация">
+        <a href="#start">Установка</a>
+        <a class="releases" href="https://github.com/XPprojects-inc/Hexagram/releases">Все версии</a>
+        <a href="https://github.com/XPprojects-inc/Hexagram"
+          >GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13" /></svg
+        ></a>
+      </nav>
+    </header>
+    <main>
+      <div class="hero">
+        <section class="intro">
+          <a class="version" href="https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.5.0"
+            >Beta 0.5.0</a
+          >
+          <h1>Hexagram</h1>
+          <p>
+            Неофициальный клиент Telegram для Windows и Android. Настройте тему Glass, откройте чаты во
+            вкладках или добавьте свои плагины.
+          </p>
+          <div class="downloads">
+            <a
+              href="https://github.com/XPprojects-inc/Hexagram/releases/download/v0.5.0/Hexagram-Windows-x64.zip"
+              aria-label="Скачать для Windows x64 в формате ZIP"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 2h9v9H2zm11 0h9v9h-9zM2 13h9v9H2zm11 0h9v9h-9z" />
+              </svg>
+              <span>Windows<small>x64 · ZIP</small></span>
+            </a>
+            <a
+              href="https://github.com/XPprojects-inc/Hexagram/releases/download/v0.5.0/Hexagram-Android-portable.apk"
+              aria-label="Скачать APK для Android 8 и новее"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill-rule="evenodd"
+                  d="M1 18a11 11 0 0 1 5.5-9L4.4 5.4a.67.67 0 0 1 1.16-.67l2.15 3.71a12 12 0 0 1 8.58 0l2.15-3.71a.67.67 0 0 1 1.16.67L17.5 9A11 11 0 0 1 23 18zm5.7-4.4a1 1 0 1 0 2 0 1 1 0 0 0-2 0zm8.6 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0z"
+                />
+              </svg>
+              <span>Android<small>8.0+ · APK</small></span>
+            </a>
+          </div>
+          <a class="notes" href="https://github.com/XPprojects-inc/Hexagram/releases/tag/v0.5.0"
+            >Ограничения беты и контрольные суммы</a
+          >
+        </section>
+        <section class="preview" aria-label="Вид приложения">
+          <div class="screens">
+            <a class="desktop" href="gallery/0.5.0-desktop.jpg" aria-label="Увеличить снимок окна">
+              <img
+                src="gallery/0.5.0-desktop.jpg"
+                alt="Тёмная тема Glass с панелью профиля"
+                width="1312"
+                height="784"
+              />
+            </a>
+            <a class="phone" href="gallery/0.5.0-android.jpg" aria-label="Увеличить снимок Android">
+              <img src="gallery/0.5.0-android.jpg" alt="Чат на Android" width="1080" height="2400" />
+            </a>
+          </div>
+          <div class="modes" role="group" aria-label="Скриншоты для Windows" hidden>
+            <button aria-pressed="true" data-file="desktop">Тёмная</button>
+            <button aria-pressed="false" data-file="light">Светлая</button>
+            <button aria-pressed="false" data-file="settings">Настройки</button>
+          </div>
+        </section>
+      </div>
+      <section id="start">
+        <div>
+          <h2>Первый запуск</h2>
+          <p>Познакомьтесь с клиентом без входа в Telegram. Нажмите «Деморежим» на экране входа.</p>
+        </div>
+        <div class="questions">
+          <details>
+            <summary>Как установить Hexagram?</summary>
+            <p>
+              На Windows 10 или 11 распакуйте ZIP целиком и запустите Hexagram.exe. Для работы нужен Microsoft
+              Edge WebView2. На Android 8 и новее откройте APK и следуйте подсказкам системы.
+            </p>
+            <p>
+              EXE без подписи издателя. APK подписан отладочным ключом. Это экспериментальная версия. Для
+              конфиденциальной переписки лучше выбрать проверенный клиент.
+            </p>
+          </details>
+          <details>
+            <summary>Где включить Glass?</summary>
+            <p>
+              Откройте «Настройки → Стили и интерфейс → Glass + MD3E». Выберите обои, настройте размытие,
+              плотность панелей и форму аватаров. Пример переписки обновляется сразу.
+            </p>
+          </details>
+          <details>
+            <summary>Как войти в свой аккаунт?</summary>
+            <p>
+              Понадобятся собственные API ID и API Hash из
+              <a href="https://my.telegram.org/apps">Telegram API development tools</a>. Введите их в
+              приложении и выберите вход по номеру или QR-коду. Никому не передавайте ключи и коды входа.
+            </p>
+          </details>
+          <details>
+            <summary>Куда отправить отзыв?</summary>
+            <p>
+              Поделитесь идеей в
+              <a href="https://github.com/XPprojects-inc/Hexagram/discussions">обсуждениях</a> или
+              <a href="https://github.com/XPprojects-inc/Hexagram/issues/new">сообщите об ошибке</a>. Укажите
+              версию и устройство. Уберите из снимков и журналов личные данные.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a href="https://github.com/XPprojects-inc/Hexagram/blob/v0.5.0/README.md">Документация</a>
+      <button id="share" hidden>
+        Поделиться
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-8 5-5 5 5M5 13H3v8h18v-8h-2" /></svg>
+      </button>
+      <output aria-live="polite"></output>
+    </footer>
+    <dialog aria-label="Снимок приложения">
+      <form method="dialog"><button>Закрыть</button></form>
+      <img alt="" />
+    </dialog>
+  </body>
+</html>
