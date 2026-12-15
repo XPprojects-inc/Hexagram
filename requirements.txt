@@ -1,4 +1,5 @@
 -r core/requirements.txt
+ntgcalls==3.0.7
 pywebview==6.2.1
 pywin32==312
 pyinstaller==6.22.3

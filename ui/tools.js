@@ -29,12 +29,23 @@ function settingsPage() {
       'shield-check',
       'Защита',
       'Настройки действуют только на этом устройстве.',
-      (me.kind === 'user'
-        ? group(
-            'Безопасность аккаунта',
-            btn('devices', 'monitor-smartphone', 'Активные сеансы Telegram', 'flat'),
-          )
-        : '') +
+      (me.kind === 'bot'
+        ? ''
+        : group(
+            'Режим призрака',
+            btn(
+              'ghost',
+              'eye-off',
+              s.ghost ? 'Выключить режим призрака' : 'Настроить режим призрака',
+              'flat',
+            ),
+          )) +
+        (me.kind === 'user'
+          ? group(
+              'Безопасность аккаунта',
+              btn('devices', 'monitor-smartphone', 'Активные сеансы Telegram', 'flat'),
+            )
+          : '') +
         group(
           'Антибомбер',
           control(
@@ -84,13 +95,18 @@ function settingsPage() {
           ['light', 'Светлая'],
         ]) +
           select('accent', 'Акцент', [
+            ['rose', 'Роза'],
             ['blue', 'Синий'],
             ['mint', 'Мята'],
             ['violet', 'Сирень'],
             ['peach', 'Персик'],
           ]) +
           select('scale', 'Шрифт сообщений', [13, 14, 15, 16, 17, 18, 19, 20, 21, 22], ' px') +
-          control('glass', 'Стеклянный фон') +
+          control(
+            'glass',
+            'Glass + MD3E',
+            'Полупрозрачные панели поверх узора. По умолчанию используется MD3E.',
+          ) +
           control('compact', 'Компактный список чатов') +
           control('clockSeconds', 'Секунды в сообщениях'),
       ) +
@@ -99,7 +115,7 @@ function settingsPage() {
         control('notifications', 'Системные уведомления', 'Пока процесс Hexagram работает в фоне.') +
           `<label class="stack"><b>Фильтр сообщений</b><span class="sub">Скрывать сообщения с любой из строк, кроме чата Telegram. Одна фраза на строку. Регистр не учитывается.</span><textarea rows="4" maxlength="1500" id="filters" placeholder="Слова или фразы">${e(s.filters)}</textarea>${btn('filterSave', 'check', 'Сохранить фильтр', 'soft')}</label>`,
       ) +
-      '<p class="footnote">Hexagram 0.1.0 · Неофициальный клиент Telegram</p>',
+      '<p class="footnote">Hexagram 0.2.0 · Неофициальный клиент Telegram</p>',
   )
 }
 function pluginsPage() {

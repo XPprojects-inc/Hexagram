@@ -45,6 +45,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert b"roundtrip" not in host.path.read_bytes()
     host.path.unlink()
     desktop.webview.create_window = hidden
-    desktop.main()
+    # Keep the host test independent of a running installation and its user data.
+    from unittest.mock import patch
+
+    create_mutex = desktop.win32event.CreateMutex
+    with patch.object(
+        desktop.win32event, "CreateMutex", lambda *args: create_mutex(None, False, None)
+    ):
+        desktop.main()
 assert passed
 print("WebView2, DPAPI, native bridge and demo OK")

@@ -94,7 +94,7 @@ def main():
         width=1190,
         height=800,
         min_size=(420, 560),
-        background_color="#0d1018",
+        background_color="#1b1819",
         text_select=True,
     )
 

@@ -11,19 +11,19 @@ function day(t) {
 }
 function chatLayout() {
   $('#main').innerHTML = `<div class="columns ${chat ? 'opened' : ''}">
- <aside><div class="bar"><h2>Чаты</h2>${btn('refresh', 'refresh-cw', 'Обновить')}${btn('new', 'square-pen', 'Новый диалог')}</div>
- <div class="search">${ico('search', 18)}<input placeholder="Найти чат" aria-label="Найти чат" id="filter"></div>
- <div class="kinds">${[
+ <aside><div class="search">${ico('search', 18)}<input placeholder="Поиск" aria-label="Найти чат" id="filter">${btn('filters', 'list-filter', 'Фильтры', 'icon' + (dialogKind ? ' enabled' : ''))}${btn('new', 'square-pen', 'Новый диалог')}</div>
+ <div class="kinds" ${dialogKind ? '' : 'hidden'}>${[
    ['', 'Все'],
    ['unread', 'Новые'],
    ['private', 'Личные'],
+   ['secret', 'Секретные'],
    ['group', 'Группы'],
    ['channel', 'Каналы'],
  ]
    .map(([id, name]) => tab(id, '', name, dialogKind, 'kind'))
-   .join('')}</div>
+   .join('')}${btn('refresh', 'refresh-cw', 'Обновить')}</div>
  <div id="dialogs"></div></aside>
- <article id="conversation"></article></div>`
+ <article class="wallpaper" id="conversation"></article><section id="profile"></section></div><div id="openTabs"></div>`
   $('#filter').oninput = renderDialogs
   renderDialogs()
   renderChat()
@@ -34,25 +34,46 @@ async function refreshDialogs(add = false) {
   if (key !== me?.active) return
   chats = response.items
   more = response.more
+  openedChats = openedChats.filter((c) => c.kind !== 'secret' || chats.some((d) => d.id === c.id))
+  if (chat) {
+    const c = chats.find((d) => d.id === chat.id)
+    if (!c && chat.kind === 'secret') {
+      delete drafts[chat.id]
+      chat = null
+      msgs = []
+      modal.close()
+      modal.innerHTML = ''
+      if (page === 'chats') chatLayout()
+    } else if (c) {
+      const changed = c.phase !== chat.phase
+      Object.assign(chat, c)
+      if (page === 'chats' && changed) renderChat()
+      else drawProfile()
+    }
+  }
   renderDialogs()
+  drawTabs()
 }
 function renderDialogs() {
   if (!$('#dialogs')) return
   const q = $('#filter').value.toLowerCase()
-  const items = chats.filter(
-    (c) =>
-      c.title.toLowerCase().includes(q) &&
-      (!dialogKind ||
-        (dialogKind === 'unread'
-          ? c.unread
-          : c.kind === dialogKind || (dialogKind === 'group' && c.kind === 'supergroup'))),
-  )
+  const items = chats
+    .slice()
+    .sort((a, b) => Number(!!b.saved) - Number(!!a.saved))
+    .filter(
+      (c) =>
+        (c.title + ' ' + (c.handle || '')).toLowerCase().includes(q) &&
+        (!dialogKind ||
+          (dialogKind === 'unread'
+            ? c.unread
+            : c.kind === dialogKind || (dialogKind === 'group' && c.kind === 'supergroup'))),
+    )
   $('#dialogs').innerHTML =
     items
       .map(
         (c) => `<button class="chat ${chat?.id === c.id ? 'current' : ''}" data-a="chat" data-id="${c.id}">
- ${avatar(c.title, c.id)}<span class="grow">
- <span class="row"><strong class="cut">${e(c.title)}</strong>${me.prefs.muted.includes(c.id) || c.serverMuted ? ico('bell-off', 14) : ''}<small>${c.date ? (day(c.date) === 'Сегодня' ? clock(c.date) : new Date(c.date * 1000).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' })) : ''}</small></span>
+ ${chatAvatar(c)}<span class="grow">
+ <span class="row">${['group', 'supergroup', 'channel'].includes(c.kind) ? ico(c.kind === 'channel' ? 'megaphone' : 'users', 14) : ''}<strong class="cut">${e(c.title)}</strong>${me.prefs.muted.includes(c.id) || c.serverMuted ? ico('bell-off', 14) : ''}<small>${c.date ? (day(c.date) === 'Сегодня' ? clock(c.date) : new Date(c.date * 1000).toLocaleDateString('ru', { day: '2-digit', month: '2-digit' })) : ''}</small></span>
  <span class="row"><span class="cut preview">${e(c.preview || 'Нет сообщений')}</span>${c.unread ? `<b class="badge">${Number(c.unread)}</b>` : ''}</span>
  </span></button>`,
       )
@@ -67,7 +88,9 @@ function renderDialogs() {
       : '')
 }
 async function openChat(item) {
-  if (chat && $('#text')) drafts[chat.id] = $('#text').value
+  if (!item) throw Error('Диалог больше недоступен.')
+  if (chat && $('#text') && !mode.edit && chat.kind !== 'secret') drafts[chat.id] = $('#text').value
+  if (!openedChats.some((c) => c.id === item.id)) openedChats.push(item)
   chat = item
   query = ''
   msgs = []
@@ -87,30 +110,43 @@ async function openChat(item) {
 }
 function renderChat() {
   const c = chat
+  drawProfile()
+  drawTabs()
   if (!c) {
     $('#conversation').innerHTML =
       `<div class="welcome">${assets.mark}<h2>Hexagram</h2><p>Выберите чат или найдите собеседника</p>${btn('new', 'square-pen', 'Новый диалог', 'soft')}</div>`
     return
   }
-  const muted = me.prefs.muted.includes(c.id)
+  const muted = me.prefs.muted.includes(c.id),
+    secret = c.kind === 'secret',
+    waiting = secret && c.phase !== 'active'
+  const head = `<div class="chatHead">${btn('back', 'arrow-left', 'К списку', 'icon mobile')}
+ <button class="who grow" data-a="profile"><span class="mobile">${chatAvatar(c)}</span><span class="grow"><strong class="cut">${e(c.title)}</strong><span class="sub cut">${kindName(c)}${muted ? ' · без звука' : ''}${me.prefs.ghost ? ' · призрак' : ''}</span></span></button>
+ ${waiting ? '' : btn('find', 'search', 'Найти в чате')}${c.callable ? btn('dial', 'phone', 'Позвонить') : ''}
+ ${btn('profile', 'panel-right', 'Профиль', 'icon wide')}${secret && !waiting ? btn('secretKey', 'key-round', 'Сверить ключ') : ''}
+ ${btn('details', 'ellipsis-vertical', 'Действия чата')}</div>`
+  if (waiting) {
+    $('#conversation').innerHTML = head + secretWaiting(c)
+    return
+  }
   $('#conversation').innerHTML =
-    `<div class="chatHead">${btn('back', 'arrow-left', 'К списку', 'icon mobile')}
- ${avatar(c.title, c.id)}<div class="grow"><h3 class="cut">${e(c.title)}</h3><span class="sub">${me.prefs.streamer ? 'Telegram' : `ID ${c.id}`}${muted ? ' · без звука' : ''}</span></div>
- ${btn('find', 'search', 'Найти в чате')}${btn('details', 'ellipsis-vertical', 'Действия чата')}</div>
+    head +
+    `
  <form hidden id="find"><input name="q" value="${e(query)}" placeholder="Поиск по сообщениям" aria-label="Поиск по сообщениям"><button class="icon" aria-label="Искать">${ico('search')}</button>${btn('endFind', 'x', 'Закрыть поиск')}</form>
  <div id="stream"></div>
  <div class="composerBox"><div id="mode"></div><div id="calculation"></div>
  <form id="composer">
- ${me.kind === 'user' ? btn('attach', 'paperclip', 'Прикрепить файл') + '<input type="file" id="upload" hidden>' : ''}
- <textarea id="text" placeholder="Сообщение" aria-label="Сообщение" maxlength="4096" rows="1">${e(drafts[c.id] || '')}</textarea>
+ ${me.kind === 'user' && !secret ? btn('attach', 'paperclip', 'Прикрепить файл') + '<input type="file" id="upload" hidden>' : ''}
+ <textarea id="text" ${secret ? 'autocomplete="off" spellcheck="false" autocorrect="off"' : ''} placeholder="Сообщение" aria-label="Сообщение" maxlength="4096" rows="1">${e(drafts[c.id] || '')}</textarea>
  <span id="counter"></span>
- ${btn('options', 'clock-3', 'Параметры отправки')}
+ ${btn('emoji', 'smile', 'Эмодзи')}
+ ${secret ? '' : btn('options', 'clock-3', 'Параметры отправки')}
  <button class="send" aria-label="Отправить">${ico('send-horizontal', 22)}</button>
  </form></div>`
   let lastAction = 0
   $('#text').oninput = () => {
     resizeInput()
-    if (me.kind === 'user' && Date.now() - lastAction > 5000 && !mode.edit) {
+    if (me.kind === 'user' && !me.prefs.ghost && Date.now() - lastAction > 5000 && !mode.edit) {
       lastAction = Date.now()
       call('typing', { chat: c.id }).catch(() => {})
     }
@@ -165,7 +201,7 @@ function resizeInput() {
   const value = calculate(box.value)
   $('#calculation').innerHTML =
     value === undefined ? '' : btn('calculate', 'check', 'Вставить результат · ' + value, 'flat', value)
-  if (!mode.edit) drafts[chat.id] = box.value
+  if (!mode.edit && chat.kind !== 'secret') drafts[chat.id] = box.value
 }
 function updateMode() {
   const bits = [
@@ -189,7 +225,7 @@ async function loadMessages(older = false, update = false) {
     const area = $('#stream'),
       dist = area.scrollHeight - area.scrollTop
     const end = dist <= area.clientHeight + 110
-    if (update && msgs.length >= 50 && result.items.length) {
+    if (update && chat.kind !== 'secret' && msgs.length >= 50 && result.items.length) {
       const first = result.items[0].id
       msgs = [...msgs.filter((m) => m.id < first), ...result.items]
     } else {
@@ -199,7 +235,7 @@ async function loadMessages(older = false, update = false) {
     drawMessages()
     if (older) area.scrollTop = area.scrollHeight - dist
     else if (update && !end) area.scrollTop = Math.max(0, area.scrollHeight - dist)
-    if (!older && !query && msgs.length && !document.hidden && (!update || end)) {
+    if (!me.prefs.ghost && !older && !query && msgs.length && !document.hidden && (!update || end)) {
       await call('read', { chat: id, id: msgs.at(-1).id })
       const c = chats.find((c) => c.id === id)
       if (c) c.unread = 0
@@ -212,22 +248,31 @@ async function loadMessages(older = false, update = false) {
     else throw err
   }
 }
+setInterval(() => {
+  if (chat?.kind === 'secret' && msgs.some((m) => m.expires && m.expires * 1000 <= Date.now())) {
+    msgs = msgs.filter((m) => !m.expires || m.expires * 1000 > Date.now())
+    if ($('#stream')) drawMessages()
+  }
+}, 500)
 function drawMessages() {
   const stream = $('#stream')
+  if (chat?.kind === 'secret') {
+    msgs = msgs.filter((m) => !m.expires || m.expires * 1000 > Date.now())
+  }
   let date = ''
   stream.innerHTML =
     (offset ? btn('older', 'history', 'Ранее', 'soft center') : '') +
     msgs
-      .map((m) => {
+      .map((m, i) => {
         const label = day(m.date),
           dd = label !== date ? `<div class="date">${label}</div>` : ''
         date = label
         const ref = m.reply ? msgs.find((x) => x.id === m.reply)?.text || 'Сообщение №' + m.reply : ''
         return (
           dd +
-          `<div class="message ${m.out ? 'out' : ''}">
-   <div class="bubble" data-a="message" data-id="${m.id}" tabindex="0" role="button" aria-label="Действия сообщения">
-    ${chat.kind !== 'private' && !m.out ? `<strong>${e(m.sender)}</strong>` : ''}
+          `<div class="message ${m.out ? 'out' : ''} ${!dd && msgs[i - 1]?.out === m.out ? 'joined' : ''}">
+   <div class="bubble" ${chat.kind === 'secret' ? '' : `data-a="message" data-id="${e(m.id)}" tabindex="0" role="button" aria-label="Действия сообщения"`}>
+    ${!['private', 'secret'].includes(chat.kind) && !m.out ? `<strong>${e(m.sender)}</strong>` : ''}
     ${ref ? `<div class="quote cut">${e(ref)}</div>` : ''}
     ${m.media ? `<div class="media">${ico(m.photo ? 'image' : 'file-text', 18)}${e(m.media)}</div>` : ''}
     <span class="body">${e(m.text)}</span>
@@ -314,6 +359,8 @@ async function chatAction(a, id) {
   if (a === 'more') await refreshDialogs(true)
   if (a === 'kind') {
     dialogKind = id
+    $('[data-a=filters]').classList.toggle('enabled', !!id)
+    if (!id) $('.kinds').hidden = true
     document
       .querySelectorAll('.kinds button')
       .forEach((x) => x.classList.toggle('selected', x.dataset.id === id))
@@ -348,6 +395,10 @@ async function chatAction(a, id) {
     resizeInput()
   }
   if (a === 'details') {
+    if (chat.kind === 'secret') {
+      popup(chat.title, secretActions(chat))
+      return
+    }
     const muted = me.prefs.muted.includes(chat.id)
     popup(
       chat.title,
@@ -357,6 +408,7 @@ async function chatAction(a, id) {
         muted ? 'Включить уведомления' : 'Отключить в Hexagram',
         'flat',
       ) +
+        (chat.callable ? btn('secretStart', 'lock-keyhole', 'Создать секретный чат', 'flat') : '') +
         (me.prefs.history ? btn('journal', 'history', 'Правки и удаления', 'flat') : '') +
         btn('refreshClose', 'refresh-cw', 'Обновить', 'flat'),
     )
@@ -440,7 +492,7 @@ async function chatAction(a, id) {
       'Куда переслать?',
       btn('target', 'bookmark', 'Избранное', 'flat', 'me') +
         chats
-          .filter((c) => c.id !== 777000)
+          .filter((c) => c.id !== 777000 && c.kind !== 'secret')
           .map((c) => btn('target', 'messages-square', c.title, 'flat', c.id))
           .join(''),
     )

@@ -6,8 +6,8 @@ const e = (x) =>
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   )
-const ico = (name, size = 21) =>
-  `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${assets.icons[name]}</svg>`
+const ico = (name, size = 20) =>
+  `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${assets.icons[name]}</svg>`
 const btn = (a, icon, label, cls = 'icon', id = '') =>
   `<button type="button" class="${cls}" data-a="${a}" data-id="${e(id)}" aria-label="${e(label)}" title="${e(label)}">${icon ? ico(icon) : ''}${cls.includes('icon') ? '' : e(label)}</button>`
 const field = (key, title, placeholder, type = 'text', extra = '') =>
@@ -78,6 +78,7 @@ function toast(text) {
   toastTimer = setTimeout(() => ($('#toast').className = ''), 4000)
 }
 function popup(title, body) {
+  $('#toast').className = ''
   modal.innerHTML = `<div class="pophead"><h3>${e(title)}</h3>${btn('close', 'x', 'Закрыть')}</div>${body}<div class="error" role="alert"></div>`
   if (!modal.open) modal.showModal()
 }
@@ -99,7 +100,7 @@ function displayTheme() {
     (me?.prefs.theme === 'light' || (!me && light) ? 'light ' : '') +
     (me?.prefs.compact ? 'compact ' : '') +
     (me?.prefs.glass ? 'glass ' : '') +
-    (me?.prefs.accent || 'blue')
+    (me?.prefs.accent || 'rose')
   document.body.style.setProperty('--size', (me?.prefs.scale || 16) + 'px')
 }
 function loginPage(kind = 'phone') {
@@ -111,11 +112,16 @@ function loginPage(kind = 'phone') {
   root.innerHTML = `<section class="auth">
  <header>${brand}<div class="row">${btn('theme', light ? 'moon' : 'sun', 'Сменить тему')}${btn('demo', 'play', 'Деморежим', 'soft')}</div></header>
  <div class="loginWrap">
- <div class="art"><div class="prism">${assets.prism}</div><h1>Hexagram</h1><p>Неофициальный клиент Telegram</p></div>
+ <div class="art wallpaper">
+ <div class="row">${avatar('Алиса Миронова', 1)}<div><strong>Алиса Миронова</strong><span class="sub">Деморежим</span></div></div>
+ <div class="message"><div class="bubble">Привет! Как насчёт прогулки в субботу? <time>11:24</time></div></div>
+ <div class="message out"><div class="bubble">Давай. На набережной? <time>11:26 ${ico('check', 14)}</time></div></div>
+ <div class="message"><div class="bubble">Да, там в эти выходные будет книжная ярмарка. <time>11:28</time></div></div>
+ ${btn('demo', 'messages-square', 'Открыть демочат', 'soft')}</div>
  <div class="sheet">
  <h2>${profiles.length ? 'Выберите аккаунт' : 'Вход в Hexagram'}</h2>
  ${profiles.map((p, i) => `<div class="row account">${btn('resume', p.kind === 'bot' ? 'bot' : 'user-round', p.name, 'flat grow', p.key)}${btn('forget', 'x', 'Убрать с устройства', 'icon', p.key)}</div>`).join('')}
- <p>${profiles.length ? 'Добавить аккаунт' : 'Выберите способ входа в Telegram'}</p>
+ <p>${profiles.length ? 'Добавить аккаунт' : 'Неофициальный клиент Telegram'}</p>
  <div class="tabs">${tab('phone', 'phone', 'Телефон', login, 'login')}${tab('qr', 'qr-code', 'QR-код', login, 'login')}${tab('bot', 'bot', 'Бот', login, 'login')}</div>
  <form id="auth" autocomplete="off">
  ${
@@ -131,7 +137,7 @@ function loginPage(kind = 'phone') {
  </form>
  <div class="footnote">${ico('lock-keyhole', 15)} Сессии шифруются на этом устройстве</div>
  </div></div>
- <footer><span>Hexagram <b>0.1.0</b></span><span>Telegram API</span></footer>
+ <footer><span>Hexagram <b>0.2.0</b></span><span>Telegram API</span></footer>
  </section>`
 }
 async function authResult(data) {
@@ -189,6 +195,8 @@ async function enter(data) {
   chat = null
   mode = {}
   drafts = {}
+  openedChats = []
+  showProfile = true
   query = ''
   lastHandle = ''
   lookupResults = []
@@ -203,19 +211,30 @@ async function enter(data) {
 function renderShell(view = page) {
   $('#toast').className = ''
   page = view
-  const demo = me.kind === 'demo'
   const pages = [
     ['chats', 'messages-square', 'Чаты'],
-    ['search', 'at-sign', 'Поиск'],
-    ['plugins', 'blocks', 'Плагины'],
+    ['search', 'search', 'Поиск'],
+    ['plugins', 'puzzle', 'Плагины'],
     ['security', 'shield-check', 'Защита'],
     ['settings', 'settings', 'Настройки'],
   ]
   root.innerHTML = `<div class="app">
- <nav><div class="logo">${assets.mark}</div>${pages.map(([id, ic, name]) => tab(id, ic, name, page, 'page')).join('')}
- <div class="spacer"></div>${btn('switch', 'user-round', 'Аккаунты', 'icon')}</nav>
- <section class="work"><div id="banner"></div><div id="main"></div></section></div>`
+ <nav><div class="logo">${assets.mark}</div>${pages
+   .map(
+     ([id, ic, name]) =>
+       (id === 'plugins'
+         ? me.kind === 'bot'
+           ? ''
+           : btn('saved', 'bookmark', 'Избранное', 'icon rail') + ghostButton()
+         : '') +
+       (id === 'settings' ? '<div class="spacer"></div>' : '') +
+       tab(id, ic, name, page, 'page'),
+   )
+   .join('')}
+ ${btn('switch', 'plus', 'Аккаунты', 'icon rail')}</nav>
+ <section class="work"><div id="voicebar"></div><div id="banner"></div><div id="main"></div></section></div>`
   banner()
+  drawCall()
   if (view === 'chats') chatLayout()
   else if (view === 'plugins') pluginsPage()
   else if (view === 'search') searchPage()
@@ -225,9 +244,7 @@ function banner() {
   if (!me || !$('#banner')) return
   const until = me.until * 1000 > Date.now()
   $('#banner').innerHTML =
-    (me.kind === 'demo'
-      ? `<div class="demo">Деморежим · чаты локальные ${btn('switch', '', 'Выйти', 'link')}</div>`
-      : '') +
+    (me.kind === 'demo' ? `<div class="demo">Деморежим ${btn('switch', '', 'Выйти', 'link')}</div>` : '') +
     (until
       ? `<div class="attention">${ico('bell-off', 16)} Коды входа · пауза до ${clock(me.until)} ${btn('restore', '', 'Вернуть звук', 'link')}</div>`
       : '') +
@@ -255,6 +272,10 @@ setInterval(async () => {
     const key = me.active
     const p = await call('poll')
     if (!me || key !== me.active) return
+    if (JSON.stringify(me.call) !== JSON.stringify(p.call)) {
+      me.call = p.call
+      drawCall()
+    }
     if (p.until !== me.until || p.status !== me.status || (me.until && me.until * 1000 <= Date.now())) {
       me.until = p.until
       me.status = p.status
@@ -277,6 +298,7 @@ async function exitAccount(op) {
   chats = []
   msgs = []
   chat = null
+  openedChats = []
   drafts = {}
   mode = {}
   files = null
@@ -396,7 +418,8 @@ document.addEventListener('click', async (ev) => {
       await pref('restore')
       banner()
       if (page === 'security') settingsPage()
-    } else if (page === 'chats') await chatAction(a, id)
+    } else if (features[a] && Object.hasOwn(features, a)) await features[a](id)
+    else if (page === 'chats') await chatAction(a, id)
     else await toolsAction(a, id)
   } catch (err) {
     if (modal.open) modal.querySelector('.error').textContent = err.message
@@ -430,5 +453,5 @@ document.addEventListener('change', async (ev) => {
     toast(err.message)
   }
 })
-if (window.HexNative || window.pywebview?.api) boot()
+if (window.HexNative || window.pywebview?.api) queueMicrotask(boot)
 else window.addEventListener('pywebviewready', boot, { once: true })

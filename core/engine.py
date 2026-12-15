@@ -12,6 +12,8 @@ from telethon.sessions import StringSession
 
 from addons import Plugin, apply_hooks
 from guard import CodeGuard, SERVICE
+from private_chat import BASE, PrivateChats
+from voice import Voice
 from records import DEFAULT, Journal, bot_msg, tg_msg, demo_data, title
 from transport import Bot, Notice, PUBLIC, lookup, username
 
@@ -61,6 +63,7 @@ class Client:
         self.dialog_limit = 80
         self.devices = set()
         self.loaded = False
+        self.voice = self.private = self.presence = None
 
     def save(self):
         if self.active != "demo":
@@ -86,6 +89,7 @@ class Client:
             version=self.changed,
             until=self.guard.until,
             status=self.status,
+            call=self.voice.view if self.voice else None,
             webhook=self.account.get("webhook", False),
             plugins=[
                 dict(
@@ -99,6 +103,12 @@ class Client:
         )
 
     async def close(self):
+        if self.presence:
+            self.presence.cancel()
+        if self.voice:
+            await self.voice.action("hangup")
+            self.voice.media = None
+        self.voice = self.private = self.presence = None
         if self.poller:
             self.poller.cancel()
         if self.tg:
@@ -127,7 +137,7 @@ class Client:
             data["apiHash"],
             device_model="Hexagram",
             system_version=str(self.host.platform()),
-            app_version="0.1.0",
+            app_version="0.2.0",
             lang_code="ru",
             system_lang_code="ru",
             flood_sleep_threshold=0,
@@ -223,7 +233,11 @@ class Client:
         await self.close()
         self.account = data
         self.active = key
-        self.prefs = data["prefs"] = {**DEFAULT, **data.get("prefs", {})}
+        if "ghost" not in data.get("prefs", {}):
+            previous = data.setdefault("prefs", {})
+            if previous.get("accent") == "blue":
+                previous.update(accent="rose", glass=False)
+        self.prefs = data["prefs"] = {**DEFAULT, "muted": [], **data.get("prefs", {})}
         self.guard = CodeGuard(data.get("until", 0))
         self.journal = Journal(data.setdefault("journal", {}))
         self.plugins = {}
@@ -236,6 +250,18 @@ class Client:
             self.save()
         if data["kind"] == "user":
             self.tg = client
+            self.voice = Voice(self)
+            self.private = PrivateChats(self)
+            client.add_event_handler(
+                self.voice.update,
+                events.Raw((types.UpdatePhoneCall, types.UpdatePhoneCallSignalingData)),
+            )
+            client.add_event_handler(
+                self.private.update,
+                events.Raw((types.UpdateEncryption, types.UpdateNewEncryptedMessage)),
+            )
+            if self.prefs["ghost"]:
+                self.presence = asyncio.create_task(self.offline(client))
             client.add_event_handler(self.incoming, events.NewMessage())
             client.add_event_handler(self.edited, events.MessageEdited())
             client.add_event_handler(self.deleted, events.MessageDeleted())
@@ -247,6 +273,18 @@ class Client:
             else:
                 self.poller = asyncio.create_task(self.poll_bot())
         return self.snapshot()
+
+    async def offline(self, tg):
+        while self.tg is tg and self.prefs["ghost"]:
+            try:
+                await tg(functions.account.UpdateStatusRequest(offline=True))
+            except errors.FloodWaitError as error:
+                await asyncio.sleep(error.seconds)
+            except Exception:
+                self.status = (
+                    "Не удалось обновить статус. Другие пользователи могут видеть вас в сети."
+                )
+            await asyncio.sleep(45)
 
     async def authorization(self, event):
         if self.active and getattr(event, "unconfirmed", False):
@@ -375,15 +413,26 @@ class Client:
                 muted = isinstance(mute, dt.datetime) and mute.timestamp() > time.time()
                 self.chats[d.id] = dict(
                     id=d.id,
-                    title=d.name or str(d.id),
+                    title="Избранное"
+                    if getattr(d.entity, "is_self", False)
+                    else d.name or str(d.id),
                     kind="private" if d.is_user else "group" if d.is_group else "channel",
                     date=int(d.date.timestamp()) if d.date else 0,
                     unread=d.unread_count,
                     preview=(d.message.raw_text or "Вложение") if d.message else "",
                     pinned=bool(d.pinned),
+                    handle=getattr(d.entity, "username", None),
+                    callable=bool(
+                        d.is_user
+                        and not getattr(d.entity, "bot", False)
+                        and not getattr(d.entity, "is_self", False)
+                        and not getattr(d.entity, "deleted", False)
+                        and d.id != SERVICE
+                    ),
+                    saved=bool(getattr(d.entity, "is_self", False)),
                     serverMuted=muted,
                 )
-        result = []
+        result = list(self.private.list()) if self.private else []
         for chat in self.chats.values():
             hidden = self.prefs["streamer"] or self.filtered(chat["preview"], chat["id"])
             result.append(
@@ -501,6 +550,9 @@ class Client:
                         else "channel"
                         if getattr(entity, "broadcast", False)
                         else "group",
+                        handle=handle,
+                        callable=isinstance(entity, types.User)
+                        and not (entity.is_self or entity.deleted or entity.bot or cid == SERVICE),
                         preview="@" + handle,
                         unread=0,
                         date=0,
@@ -621,7 +673,7 @@ class Client:
         else:
             options = dict(
                 theme=["light", "dark"],
-                accent=["blue", "mint", "violet", "peach"],
+                accent=["rose", "blue", "mint", "violet", "peach"],
                 threshold=range(2, 11),
                 window=[30, 60, 120, 300],
                 minutes=[1, 5, 15, 30, 60],
@@ -646,8 +698,11 @@ class Client:
 
     async def dispatch(self, op, d):
         if op == "poll":
+            if self.private:
+                self.private.expire()
             return dict(
                 version=self.changed,
+                call=self.voice.view if self.voice else None,
                 until=self.guard.until if self.active else 0,
                 status=self.status,
             )
@@ -688,11 +743,44 @@ class Client:
                 await self.close()
                 return dict(profiles=self.profiles())
             if op == "settings":
-                return self.settings(d)
+                result = self.settings(d)
+                if d.get("key") == "ghost" and self.tg:
+                    if self.presence:
+                        self.presence.cancel()
+                    self.presence = (
+                        asyncio.create_task(self.offline(self.tg)) if self.prefs["ghost"] else None
+                    )
+                return result
+            if op in ("dial", "answer", "hangup", "muteCall"):
+                if not self.voice:
+                    raise Notice("Для звонка нужен личный аккаунт Telegram.")
+                return await self.voice.action(op, d.get("chat"), d.get("callId"))
+            if op.startswith("secret") or (
+                d.get("chat") is not None and abs(int(d["chat"]) - BASE) <= 2**31
+            ):
+                if not self.private:
+                    raise Notice("Для секретного чата нужен личный аккаунт Telegram.")
+                return await self.private.dispatch(op, d)
+            if op in ("typing", "read") and self.prefs["ghost"]:
+                return
             if op == "plugin":
                 return self.plugin(d)
             if op == "search":
                 return await self.search(d)
+            if op == "saved" and self.tg:
+                own = await self.tg.get_me()
+                return self.chats.setdefault(
+                    own.id,
+                    dict(
+                        id=own.id,
+                        title="Избранное",
+                        kind="private",
+                        saved=True,
+                        unread=0,
+                        date=0,
+                        preview="",
+                    ),
+                )
             if op == "dialogs":
                 return await self.dialogs(d)
             if op == "messages":

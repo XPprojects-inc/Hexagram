@@ -73,7 +73,15 @@ async function test() {
     await click('calculate')
     assert.equal(await page.inputValue('#text'), '3.5')
     await page.fill('#text', '')
+    await page.mouse.move(2, 2)
     await shot('chat')
+    await click('profile')
+    await page.waitForSelector('dialog .person')
+    await click('secretStart')
+    await page.waitForFunction(() =>
+      document.querySelector('dialog .error')?.textContent.includes('личный аккаунт'),
+    )
+    await click('close')
     const send = async (txt) => {
       await page.fill('#text', txt)
       await page.locator('.send').click()
@@ -93,8 +101,60 @@ async function test() {
     assert.match(await page.locator('.log').textContent(), /из Hexagram/)
     await click('close')
     await size(1180, 770)
+    await page.mouse.move(2, 2)
     await shot('desktop-chats')
+    await page.waitForSelector('#profile .person')
+    await click('dial')
+    await page.waitForSelector('#toast.visible')
+    assert.match(await page.locator('#toast').textContent(), /личный аккаунт/)
+    await click('profile')
+    await page.waitForSelector('#profile', { state: 'hidden' })
+    await click('profile')
+    await click('emoji')
+    await click('insertEmoji', '🔥')
+    assert.equal(await page.inputValue('#text'), '🔥')
+    await page.fill('#text', '')
+    await click('ghost')
+    await page.waitForSelector('#ghostOn')
+    await shot('ghost')
+    await page.locator('#ghostOn').click()
+    await page.waitForSelector('[data-a=ghost].enabled')
+    await click('chat', '2')
+    await page.waitForSelector('.chat.current .badge')
+    await click('reopen', '1')
+    await click('ghost')
+    await page.waitForSelector('[data-a=ghost]:not(.enabled)')
+    await click('chat', '4')
+    await click('reopen', '1')
+    assert.equal(await page.locator('.openTab').count(), 3)
     await click('page', 'settings')
+    await page.locator('[data-pref=glass]').check()
+    await page.waitForSelector('body.glass')
+    await click('page', 'chats')
+    await page.mouse.move(2, 2)
+    await shot('glass')
+    await click('unpinTab', '2')
+    assert.equal(await page.locator('.openTab').count(), 2)
+    await click('page', 'settings')
+    await page.locator('[data-pref=glass]').uncheck()
+    await page.waitForSelector('body:not(.glass)')
+    // Simulate the native permission callback only. No microphone or call.
+    await page.evaluate(async () => {
+      window.HexNative = {
+        microphone() {
+          queueMicrotask(() => window.micResult(false))
+          return false
+        },
+      }
+      try {
+        await requireMic()
+        throw Error('Expected microphone denial')
+      } catch (err) {
+        if (!err.message.includes('микрофону')) throw err
+      } finally {
+        delete window.HexNative
+      }
+    })
     await page.selectOption('[data-pref=theme]', 'light')
     await page.waitForSelector('body.light')
     await size(740, 375)

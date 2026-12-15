@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
             file = new AtomicFile(new File(app.getNoBackupFilesDir(), "accounts.hgv"));
         }
         public String platform() { return "Android"; }
+        public AudioEngine audio(PyObject callback) { return new AudioEngine(app,callback); }
         private SecretKey key() throws Exception {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
             store.load(null);
@@ -105,16 +106,26 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> { if(view!=null) view.evaluateJavascript(js,null); });
             });
         }
+        @JavascriptInterface public boolean microphone() {
+            if (checkSelfPermission("android.permission.RECORD_AUDIO")==PackageManager.PERMISSION_GRANTED) return true;
+            runOnUiThread(() -> requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},3));
+            return false;
+        }
         @JavascriptInterface public void notifications() {
             if (Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
                 runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},2));
         }
     }
 
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result) {
+        super.onRequestPermissionsResult(code,permissions,result);
+        if (code==3 && view!=null)
+            view.evaluateJavascript("window.micResult?.("+(result.length>0&&result[0]==PackageManager.PERMISSION_GRANTED)+")",null);
+    }
     @Override public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
         view = new WebView(this);
-        view.setBackgroundColor(Color.rgb(13,16,24));
+        view.setBackgroundColor(Color.rgb(27,24,25));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         FrameLayout root = new FrameLayout(this);
         root.addView(view);
@@ -126,7 +137,7 @@ public final class MainActivity extends Activity {
             }
             return insets;
         });
-        root.setBackgroundColor(Color.rgb(13,16,24));
+        root.setBackgroundColor(Color.rgb(27,24,25));
         setContentView(root);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);

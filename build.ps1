@@ -29,16 +29,18 @@ New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
 if ($Target -eq 'test') {
     & $python -m pytest -q
     Assert-HexagramStep 'Unit tests'
+    & $python tests/audio_native.py
+    Assert-HexagramStep 'Native P2P keys'
     node tests/ui.cjs
     Assert-HexagramStep 'UI tests'
     & $python tests/windows.py
     Assert-HexagramStep 'Windows host tests'
 }
 if ($Target -in 'windows','both') {
-    & $python -m PyInstaller --noconfirm --windowed --onedir --name Hexagram --paths core --icon ui/hexagram.ico --add-data 'web/index.html;web' --add-data 'ui/hexagram.ico;ui' --hidden-import win32timezone desktop.py
+    & $python -m PyInstaller --noconfirm --distpath 'dist/0.2.0' --windowed --onedir --name Hexagram --paths core --icon ui/hexagram.ico --add-data 'web/index.html;web' --add-data 'ui/hexagram.ico;ui' --hidden-import win32timezone desktop.py
     Assert-HexagramStep 'Windows bundle'
-    Copy-Item -LiteralPath 'web/THIRD_PARTY.txt','README.md' -Destination 'dist/Hexagram' -Force
-    Compress-Archive -Path 'dist/Hexagram' -DestinationPath 'dist/Hexagram-Windows-x64.zip' -Force
+    Copy-Item -LiteralPath 'web/THIRD_PARTY.txt','README.md' -Destination 'dist/0.2.0/Hexagram' -Force
+    Compress-Archive -Path 'dist/0.2.0/Hexagram' -DestinationPath 'dist/Hexagram-Windows-x64.zip' -Force
 }
 if ($Target -in 'android','both') {
     & $python -m pip wheel --no-deps pyaes==1.6.1 -w android/build/wheels
